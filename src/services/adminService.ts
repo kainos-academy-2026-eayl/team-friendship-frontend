@@ -53,6 +53,29 @@ const dashboardSchema = z.object({
   ),
 });
 
+export const adminAuditLogLimit = 20;
+const adminAuditLogTimeoutMs = 3000;
+
+const auditLogSchema = z.object({
+  entries: z
+    .array(
+      z.object({
+        id: z.number().int().positive(),
+        occurredAt: z.iso.datetime({ offset: true }),
+        actorEmail: z.string().min(1),
+        action: z.string().min(1),
+        description: z.string().min(1),
+      }),
+    )
+    .max(adminAuditLogLimit),
+});
+
+const auditTimeFormat = new Intl.DateTimeFormat('en-GB', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'Europe/London',
+});
+
 type AdminResult<T> =
   | { ok: true; data: T }
   | { ok: false; status: number; message: string };
@@ -72,10 +95,12 @@ async function adminRequest<T>(
   accessToken: string,
   schema: z.ZodType<T>,
   method = 'GET',
+  signal?: AbortSignal,
 ): Promise<AdminResult<T>> {
   try {
     const response = await fetch(`${apiUrl}${path}`, {
       method,
+      ...(signal && { signal }),
       headers: {
         accept: 'application/json',
         authorization: `Bearer ${accessToken}`,
@@ -171,6 +196,30 @@ export async function getAdminDashboard(
     outOfStock: products.filter((product) => product.productStock === 0),
     lowStock: products.filter((product) => product.productStock > 0),
   };
+}
+
+export async function getAdminAuditLog(apiUrl: string, accessToken: string) {
+  const result = await adminRequest(
+    apiUrl,
+    `/admin/audit-log?limit=${adminAuditLogLimit}`,
+    accessToken,
+    auditLogSchema,
+    'GET',
+    AbortSignal.timeout(adminAuditLogTimeoutMs),
+  );
+  if (!result.ok) {
+    return {
+      ok: false as const,
+      message: 'Unable to load the admin activity log. Please try again later.',
+    };
+  }
+  const entries = [...result.data.entries]
+    .sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt))
+    .map((entry) => ({
+      ...entry,
+      occurredAtLabel: auditTimeFormat.format(new Date(entry.occurredAt)),
+    }));
+  return { ok: true as const, entries };
 }
 
 export async function reorderStock(

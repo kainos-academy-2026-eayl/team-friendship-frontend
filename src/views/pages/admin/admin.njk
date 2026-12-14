@@ -111,6 +111,40 @@
         </table>
     </div>
 </section>
+
+<section class="admin-stock-section" aria-labelledby="admin-audit-log-title">
+    <h2 id="admin-audit-log-title">Admin activity log{% if auditLog.ok %} <span class="admin-section-note">Latest {{ auditLog.entries.length }} entries</span>{% endif %}</h2>
+    <p class="admin-stock-description">Changes made by administrators in this portal, newest first. Times are shown in UK time.</p>
+    {% if not auditLog.ok %}
+    <p class="admin-notice admin-notice--error" role="alert">{{ auditLog.message }}</p>
+    {% elif auditLog.entries.length %}
+    <div class="admin-discount-table-wrapper" role="region" aria-label="Admin activity log" tabindex="0">
+        <table class="admin-discount-table">
+            <caption class="visually-hidden">Recent administrator changes</caption>
+            <thead>
+                <tr>
+                    <th scope="col">Time</th>
+                    <th scope="col">Administrator</th>
+                    <th scope="col">Action</th>
+                    <th scope="col">Details</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for entry in auditLog.entries %}
+                <tr>
+                    <td><time datetime="{{ entry.occurredAt }}">{{ entry.occurredAtLabel }}</time></td>
+                    <td>{{ entry.actorEmail }}</td>
+                    <td>{{ entry.action }}</td>
+                    <td>{{ entry.description }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="admin-empty">No admin changes have been recorded yet.</p>
+    {% endif %}
+</section>
 {% endif %}
 {% endif %}
 {% endblock %}
