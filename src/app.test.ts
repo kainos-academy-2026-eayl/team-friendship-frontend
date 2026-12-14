@@ -286,6 +286,11 @@ describe('HTTP application', () => {
 
   it.each([
     [
+      'notsecure',
+      'Password must be at least 12 characters long.',
+      'Password must contain at least one uppercase letter.',
+    ],
+    [
       'weakpassword!',
       'Password must contain at least one uppercase letter.',
       'Password must contain at least one number.',
