@@ -1,4 +1,7 @@
-import { validatePasswordStrength } from './passwordPolicyService';
+import {
+  PASSWORD_PATTERN,
+  validatePasswordStrength,
+} from './passwordPolicyService';
 import {
   applyPasswordState,
   emptyPasswordState,
@@ -8,6 +11,7 @@ import {
 const resetPasswordPage = {
   title: 'Reset Password',
   eyebrow: 'Account Recovery',
+  passwordPattern: PASSWORD_PATTERN,
   fields: [
     {
       id: 'new-password',

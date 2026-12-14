@@ -11,6 +11,12 @@
     {% from "partials/password_toggle.njk" import browserPasswordToggle %}
 
     {% for field in page.fields %}
+    {% set fieldError = undefined %}
+    {% if field.name == 'password' %}
+        {% set fieldError = passwordError %}
+    {% elif field.name == 'confirmPassword' %}
+        {% set fieldError = confirmPasswordError %}
+    {% endif %}
     <div>
         <label for="{{ field.id }}">{{ field.label }}</label>
 
@@ -19,14 +25,18 @@
             autocomplete="{{ field.autocomplete }}" {% if field.placeholder %}placeholder="{{ field.placeholder }}"
             {% endif %} {% if field.minlength %}minlength="{{ field.minlength }}" {% endif %}
             {% if field.maxlength %}maxlength="{{ field.maxlength }}" {% endif %}
-            {% if field.ariaDescribedBy %}aria-describedby="{{ field.ariaDescribedBy }}" {% endif %} required>
+            {% if field.pattern %}pattern="{{ field.pattern }}" data-password-policy {% endif %}
+            {% if field.name == 'confirmPassword' %}data-password-confirm {% endif %}
+            {% if field.type != 'password' %}value="{{ values[field.name] }}" {% endif %}
+            {% if field.ariaDescribedBy %}aria-describedby="{{ field.ariaDescribedBy }}{% if fieldError and field.name == 'password' %} {{ field.errorId }}{% endif %}" {% endif %}
+            {% if fieldError %}aria-invalid="true" {% endif %}required>
         {% if field.type == 'password' %}
             {{ browserPasswordToggle(field) }}
         </div>
         {% endif %}
 
         {% if field.errorId %}
-        <p id="{{ field.errorId }}" class="error" aria-live="polite" {% if not passwordError %}hidden{% endif %}>{{ passwordError }}</p>
+        <p id="{{ field.errorId }}" class="error" aria-live="polite" {% if not fieldError %}hidden{% endif %}>{{ fieldError }}</p>
         {% endif %}
     </div>
     {% endfor %}
@@ -52,4 +62,5 @@
     <p id="registration-status" role="status" {% if not error and not success %}hidden{% endif %}>{% if error %}{{ error }}{% elif success %}{{ success }}{% endif %}</p>
 </form>
 <script src="/scripts/password-toggle.js" defer></script>
+<script src="/scripts/password-validation.js" defer></script>
 {% endblock %}

@@ -22,19 +22,28 @@ router.post('/', async (req: Request, res: Response) => {
   const data = Object.fromEntries(
     Object.entries(body).filter(([, value]) => typeof value === 'string'),
   ) as RegistrationData;
+  const values = Object.fromEntries(
+    Object.entries(data).filter(
+      ([key]) => key !== 'password' && key !== 'confirmPassword',
+    ),
+  );
 
   if (!passwordsMatch(data)) {
+    res.set('Cache-Control', 'no-store');
     res.status(400).render('register/register', {
       page: registerPage,
-      passwordError: 'Passwords do not match.',
+      values,
+      confirmPasswordError: 'Passwords do not match.',
     });
     return;
   }
 
   const passwordErrors = validateRegistrationPassword(data.password ?? '');
   if (passwordErrors.length > 0) {
+    res.set('Cache-Control', 'no-store');
     res.status(400).render('register/register', {
       page: registerPage,
+      values,
       passwordError: passwordErrors.join(' '),
     });
     return;
@@ -46,8 +55,10 @@ router.post('/', async (req: Request, res: Response) => {
   );
 
   if (!result.ok) {
+    res.set('Cache-Control', 'no-store');
     res.render('register/register', {
       page: registerPage,
+      values,
       error: result.message,
     });
     return;

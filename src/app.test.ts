@@ -281,7 +281,33 @@ describe('HTTP application', () => {
     });
 
     expect(response.status).toBe(400);
-    expect(await response.text()).toContain('Passwords do not match.');
+    const body = await response.text();
+    expect(body).toContain('Passwords do not match.');
+    expect(body).toContain('aria-describedby="confirm-password-error"');
+    expect(body.match(/Passwords do not match\./g)).toHaveLength(1);
+  });
+
+  it('preserves non-password fields when server-side validation fails', async () => {
+    const response = await fetch(`${baseUrl}/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        customerForename: 'Ada "Example"',
+        customerEmail: 'ada@example.com',
+        password: 'weakpassword!',
+        confirmPassword: 'weakpassword!',
+      }),
+    });
+    const body = await response.text();
+
+    expect(response.status).toBe(400);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(body).toContain('value="Ada &quot;Example&quot;"');
+    expect(body).toContain('value="ada@example.com"');
+    expect(body).not.toContain('value="weakpassword!"');
+    expect(
+      body.match(/Password must contain at least one uppercase letter\./g),
+    ).toHaveLength(1);
   });
 
   it.each([

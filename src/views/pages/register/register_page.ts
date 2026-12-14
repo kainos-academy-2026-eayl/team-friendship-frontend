@@ -1,3 +1,5 @@
+import { PASSWORD_PATTERN } from '../../../services/passwordPolicyService';
+
 const registerPage = {
   title: 'Create an account | Team Friendship',
   brandName: 'Team Friendship',
@@ -64,7 +66,9 @@ const registerPage = {
       placeholder: 'Enter a password',
       minlength: 12,
       maxlength: 128,
+      pattern: PASSWORD_PATTERN,
       ariaDescribedBy: 'password-requirements',
+      errorId: 'password-error',
     },
     {
       id: 'confirm-password',
@@ -74,8 +78,8 @@ const registerPage = {
       autocomplete: 'new-password',
       placeholder: 'Re-enter your password',
       maxlength: 128,
-      ariaDescribedBy: 'password-error',
-      errorId: 'password-error',
+      ariaDescribedBy: 'confirm-password-error',
+      errorId: 'confirm-password-error',
     },
   ],
 
