@@ -27,10 +27,16 @@ export async function register(
       };
     }
 
-    return { ok: false, message: body.message ?? 'Registration failed.' };
+    return {
+      ok: false,
+      status:
+        response.status >= 400 && response.status < 500 ? response.status : 502,
+      message: body.message ?? 'Registration failed.',
+    };
   } catch {
     return {
       ok: false,
+      status: 502,
       message: 'Unable to reach the server. Please try again.',
     };
   }

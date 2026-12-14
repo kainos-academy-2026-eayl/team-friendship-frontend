@@ -33,7 +33,7 @@ router.post('/', async (req: Request, res: Response) => {
   );
 
   if (!result.ok) {
-    res.render('register/register', {
+    res.status(result.status).render('register/register', {
       page: registerPage,
       error: result.message,
     });
