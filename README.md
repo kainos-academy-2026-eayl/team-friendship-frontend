@@ -59,11 +59,11 @@ Checkout redirects to `/order_confirmation/<orderID>` only after
 the backend successfully creates the order. Failed submissions stay on checkout
 and show an error. The confirmation GET never creates
 an order, so refreshing it cannot place another order.
-The registration form's password and confirm-password eyes use
-`public/scripts/password-toggle.js` to independently show or hide their fields
-without submitting the form or sending passwords to the server. They share the
-existing eye icons and styling with login/reset, which keep their server-side
-visibility behaviour. Without JavaScript, registration passwords remain masked.
+Registration and password reset use native browser validation for password
+length and strength, with server-side validation as a fallback. Password
+confirmation mismatches are reported after submission. The password visibility
+controls submit the form to the frontend to show or hide each field; those
+responses use `Cache-Control: no-store`.
 ## Colour theme
 
 The sidebar's **Dark mode** switch applies to all pages, including admin and

@@ -1,6 +1,11 @@
 import { type Request, type Response, Router } from 'express';
 import type { RegistrationData } from '../models/registerModel';
 import {
+  applyPasswordState,
+  getPasswordState,
+  isPasswordVisibilityField,
+} from '../services/passwordVisibilityService';
+import {
   passwordsMatch,
   register,
   validateRegistrationPassword,
@@ -8,6 +13,10 @@ import {
 import registerPage from '../views/pages/register/register_page';
 
 const router = Router();
+const fieldNames = registerPage.fields.map((field) => field.name);
+const passwordFieldNames = registerPage.fields
+  .filter((field) => field.type === 'password')
+  .map((field) => field.name);
 
 router.get('/', (req: Request, res: Response) => {
   const error =
@@ -17,10 +26,27 @@ router.get('/', (req: Request, res: Response) => {
   res.render('register/register', { page: registerPage, error, success });
 });
 
+router.post('/toggle-password', (req: Request, res: Response) => {
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const state = getPasswordState(body, fieldNames, passwordFieldNames);
+
+  res.set('Cache-Control', 'no-store');
+  res.render('register/register', {
+    page: {
+      ...registerPage,
+      fields: applyPasswordState(registerPage.fields, state),
+    },
+    values: state.values,
+  });
+});
+
 router.post('/', async (req: Request, res: Response) => {
   const body = req.body && typeof req.body === 'object' ? req.body : {};
   const data = Object.fromEntries(
-    Object.entries(body).filter(([, value]) => typeof value === 'string'),
+    Object.entries(body).filter(
+      ([key, value]) =>
+        typeof value === 'string' && !isPasswordVisibilityField(key),
+    ),
   ) as RegistrationData;
   const values = Object.fromEntries(
     Object.entries(data).filter(

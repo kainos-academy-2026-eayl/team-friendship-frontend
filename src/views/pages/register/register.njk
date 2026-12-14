@@ -8,7 +8,8 @@
 <p class="intro">{{ page.intro }}</p>
 
 <form id="registration-form" method="post" action="{{ page.formAction }}">
-    {% from "partials/password_toggle.njk" import browserPasswordToggle %}
+    {% from "partials/password_toggle.njk" import passwordToggle, defaultSubmit %}
+    {{ defaultSubmit('Register') }}
 
     {% for field in page.fields %}
     {% set fieldError = undefined %}
@@ -21,17 +22,16 @@
         <label for="{{ field.id }}">{{ field.label }}</label>
 
         {% if field.type == 'password' %}<div class="password-field">{% endif %}
-        <input id="{{ field.id }}" name="{{ field.name }}" type="{{ field.type }}"
+        <input id="{{ field.id }}" name="{{ field.name }}" type="{{ 'text' if field.type == 'password' and field.visible else field.type }}"
             autocomplete="{{ field.autocomplete }}" {% if field.placeholder %}placeholder="{{ field.placeholder }}"
             {% endif %} {% if field.minlength %}minlength="{{ field.minlength }}" {% endif %}
             {% if field.maxlength %}maxlength="{{ field.maxlength }}" {% endif %}
-            {% if field.pattern %}pattern="{{ field.pattern }}" data-password-policy {% endif %}
-            {% if field.name == 'confirmPassword' %}data-password-confirm {% endif %}
-            {% if field.type != 'password' %}value="{{ values[field.name] }}" {% endif %}
+            {% if field.pattern %}pattern="{{ field.pattern }}" title="Use at least one uppercase letter, one lowercase letter, one number, and one special character." {% endif %}
+            {% if field.type == 'password' %}value="{{ field.value }}"{% else %}value="{{ values[field.name] }}"{% endif %}
             {% if field.ariaDescribedBy %}aria-describedby="{{ field.ariaDescribedBy }}{% if fieldError and field.name == 'password' %} {{ field.errorId }}{% endif %}" {% endif %}
             {% if fieldError %}aria-invalid="true" {% endif %}required>
         {% if field.type == 'password' %}
-            {{ browserPasswordToggle(field) }}
+            {{ passwordToggle(field, '/register/toggle-password') }}
         </div>
         {% endif %}
 
@@ -61,6 +61,4 @@
 
     <p id="registration-status" role="status" {% if not error and not success %}hidden{% endif %}>{% if error %}{{ error }}{% elif success %}{{ success }}{% endif %}</p>
 </form>
-<script src="/scripts/password-toggle.js" defer></script>
-<script src="/scripts/password-validation.js" defer></script>
 {% endblock %}
