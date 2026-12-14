@@ -1,3 +1,4 @@
+import { validatePasswordStrength } from './passwordPolicyService';
 import {
   applyPasswordState,
   emptyPasswordState,
@@ -35,17 +36,7 @@ export function validateResetPassword(
   const errors: ResetPasswordErrors = {};
   const passwordErrors: string[] = [];
 
-  if (newPassword.length < 8) {
-    passwordErrors.push('Password must be at least 8 characters long.');
-  }
-  if (!/\d/.test(newPassword)) {
-    passwordErrors.push('Password must contain at least one number.');
-  }
-  if (!/[^A-Za-z0-9]/.test(newPassword)) {
-    passwordErrors.push(
-      'Password must contain at least one special character.',
-    );
-  }
+  passwordErrors.push(...validatePasswordStrength(newPassword));
   if (passwordErrors.length > 0) {
     errors.newPassword = passwordErrors;
   }

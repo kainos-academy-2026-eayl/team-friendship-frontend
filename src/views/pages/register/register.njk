@@ -31,6 +31,11 @@
     </div>
     {% endfor %}
 
+    <p id="password-requirements" class="password-requirements">
+        Passwords must be at least 12 characters and include an uppercase letter,
+        a lowercase letter, a number, and a special character.
+    </p>
+
     <div class="actions">
         {% for action in page.actions %}
         {% if action.href %}

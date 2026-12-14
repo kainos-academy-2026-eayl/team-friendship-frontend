@@ -62,7 +62,9 @@ const registerPage = {
       type: 'password',
       autocomplete: 'new-password',
       placeholder: 'Enter a password',
+      minlength: 12,
       maxlength: 128,
+      ariaDescribedBy: 'password-requirements',
     },
     {
       id: 'confirm-password',

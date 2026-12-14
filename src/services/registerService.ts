@@ -3,9 +3,14 @@ import type {
   RegisterResult,
   RegistrationData,
 } from '../models/registerModel';
+import { validatePasswordStrength } from './passwordPolicyService';
 
 export function passwordsMatch(data: RegistrationData): boolean {
   return data.password === data.confirmPassword;
+}
+
+export function validateRegistrationPassword(password: string): string[] {
+  return validatePasswordStrength(password);
 }
 
 export async function register(

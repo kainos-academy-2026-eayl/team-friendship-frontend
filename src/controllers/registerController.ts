@@ -1,6 +1,10 @@
 import { type Request, type Response, Router } from 'express';
 import type { RegistrationData } from '../models/registerModel';
-import { passwordsMatch, register } from '../services/registerService';
+import {
+  passwordsMatch,
+  register,
+  validateRegistrationPassword,
+} from '../services/registerService';
 import registerPage from '../views/pages/register/register_page';
 
 const router = Router();
@@ -23,6 +27,15 @@ router.post('/', async (req: Request, res: Response) => {
     res.status(400).render('register/register', {
       page: registerPage,
       passwordError: 'Passwords do not match.',
+    });
+    return;
+  }
+
+  const passwordErrors = validateRegistrationPassword(data.password ?? '');
+  if (passwordErrors.length > 0) {
+    res.status(400).render('register/register', {
+      page: registerPage,
+      passwordError: passwordErrors.join(' '),
     });
     return;
   }
