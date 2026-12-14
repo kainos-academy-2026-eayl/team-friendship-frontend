@@ -54,6 +54,7 @@ const dashboardSchema = z.object({
 });
 
 export const adminAuditLogLimit = 20;
+const adminAuditLogTimeoutMs = 3000;
 
 const auditLogSchema = z.object({
   entries: z
@@ -94,10 +95,12 @@ async function adminRequest<T>(
   accessToken: string,
   schema: z.ZodType<T>,
   method = 'GET',
+  signal?: AbortSignal,
 ): Promise<AdminResult<T>> {
   try {
     const response = await fetch(`${apiUrl}${path}`, {
       method,
+      ...(signal && { signal }),
       headers: {
         accept: 'application/json',
         authorization: `Bearer ${accessToken}`,
@@ -201,6 +204,8 @@ export async function getAdminAuditLog(apiUrl: string, accessToken: string) {
     `/admin/audit-log?limit=${adminAuditLogLimit}`,
     accessToken,
     auditLogSchema,
+    'GET',
+    AbortSignal.timeout(adminAuditLogTimeoutMs),
   );
   if (!result.ok) {
     return {

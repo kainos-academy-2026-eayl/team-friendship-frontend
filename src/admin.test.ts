@@ -43,6 +43,8 @@ describe('admin portal', () => {
   let dashboardOverride: unknown;
   let auditLogStatus = 200;
   let auditLogOverride: unknown;
+  let auditLogStall: 'headers' | 'body' | undefined;
+  let auditLogConnectionClosed = false;
   const auditLogRequests: {
     limit: unknown;
     authorization: string | undefined;
@@ -103,6 +105,16 @@ describe('admin portal', () => {
         limit: req.query.limit,
         authorization: req.get('authorization'),
       });
+      if (auditLogStall) {
+        res.on('close', () => {
+          auditLogConnectionClosed = true;
+        });
+        if (auditLogStall === 'body') {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.write('{"entries":');
+        }
+        return;
+      }
       res.status(auditLogStatus).json(
         auditLogOverride ?? {
           entries: [
@@ -156,6 +168,8 @@ describe('admin portal', () => {
     dashboardOverride = undefined;
     auditLogStatus = 200;
     auditLogOverride = undefined;
+    auditLogStall = undefined;
+    auditLogConnectionClosed = false;
     auditLogRequests.length = 0;
     dashboardRequests.length = 0;
     reorders.length = 0;
@@ -357,6 +371,26 @@ describe('admin portal', () => {
         log.mockRestore();
       }
     },
+  );
+
+  it.each(['headers', 'body'] as const)(
+    'keeps the dashboard working and aborts when the activity log stalls at %s',
+    async (stage) => {
+      auditLogStall = stage;
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const response = await get();
+        const html = await response.text();
+        expect(response.status).toBe(200);
+        expect(html).toContain('1,234.50');
+        expect(html).toContain('0 units remaining');
+        expect(html).toContain('Unable to load the admin activity log.');
+        await vi.waitFor(() => expect(auditLogConnectionClosed).toBe(true));
+      } finally {
+        log.mockRestore();
+      }
+    },
+    10000,
   );
 
   it('separates zero stock from quantities 1 through 4 and excludes 5', async () => {
