@@ -1,0 +1,237 @@
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
+import { expect, onTestFinished, test, vi } from 'vitest';
+import { createApp } from './app';
+
+const nativeFetch = globalThis.fetch.bind(globalThis);
+
+const routes = [
+  {
+    path: '/register',
+    limit: 5,
+    status: 302,
+    body: { password: 'Valid123!', confirmPassword: 'Valid123!' },
+    emailField: 'customerEmail',
+  },
+  {
+    path: '/forgot_password',
+    limit: 3,
+    status: 302,
+    body: {},
+    emailField: 'email',
+  },
+  {
+    path: '/reset_password',
+    limit: 5,
+    status: 200,
+    body: {
+      token: 'reset-token',
+      newPassword: 'Valid123!',
+      confirmPassword: 'Valid123!',
+    },
+    emailField: 'email',
+  },
+];
+
+test.each(routes)(
+  '$path applies a per-IP limit despite spoofed forwarded addresses',
+  async ({ path, limit, status, body, emailField }) => {
+    vi.stubEnv('CONTAINER_APP_NAME', 'frontend');
+    const backendFetch = vi.fn(async () =>
+      Response.json({ message: 'Success' }),
+    );
+    vi.stubGlobal('fetch', backendFetch);
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const server = createApp().listen(0, '127.0.0.1');
+    onTestFinished(async () => {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      });
+      warning.mockRestore();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    });
+    await once(server, 'listening');
+    const { port } = server.address() as AddressInfo;
+
+    const post = (forwardedFor: string, email: string) =>
+      nativeFetch(`http://127.0.0.1:${port}${path}`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          'x-forwarded-for': forwardedFor,
+        },
+        body: new URLSearchParams({ ...body, [emailField]: email }),
+        redirect: 'manual',
+      });
+
+    for (let i = 0; i < limit; i++) {
+      const response = await post(
+        `198.51.100.${i + 1}, 192.0.2.1`,
+        `user${i}@example.com`,
+      );
+      expect(response.status).toBe(status);
+    }
+    expect(backendFetch).toHaveBeenCalledTimes(limit);
+
+    const blocked = await post('203.0.113.1, 192.0.2.1', 'other@example.com');
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect(backendFetch).toHaveBeenCalledTimes(limit);
+    expect(warning).toHaveBeenCalledWith('IP rate limit exceeded', {
+      endpoint: path,
+    });
+
+    expect((await post('192.0.2.2', 'different@example.com')).status).toBe(
+      status,
+    );
+    expect(backendFetch).toHaveBeenCalledTimes(limit + 1);
+  },
+);
+
+test('Azure mode rejects missing or invalid ingress addresses', async () => {
+  vi.stubEnv('CONTAINER_APP_NAME', 'frontend');
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const server = createApp().listen(0, '127.0.0.1');
+  onTestFinished(async () => {
+    await new Promise<void>((resolve, reject) => {
+      server.close((closeError) =>
+        closeError ? reject(closeError) : resolve(),
+      );
+    });
+    error.mockRestore();
+    vi.unstubAllEnvs();
+  });
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+
+  for (const headers of [{}, { 'x-forwarded-for': '192.0.2.1, invalid' }]) {
+    const response = await nativeFetch(`http://127.0.0.1:${port}/register`, {
+      method: 'POST',
+      headers,
+    });
+    expect(response.status).toBe(503);
+  }
+  expect(error).toHaveBeenCalledTimes(2);
+});
+
+test('direct connections ignore forwarded headers', async () => {
+  vi.stubEnv('CONTAINER_APP_NAME', '');
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const server = createApp().listen(0, '127.0.0.1');
+  onTestFinished(async () => {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+    warning.mockRestore();
+    vi.unstubAllEnvs();
+  });
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+
+  for (let i = 0; i < 4; i++) {
+    const response = await nativeFetch(
+      `http://127.0.0.1:${port}/forgot_password`,
+      {
+        method: 'POST',
+        headers: { 'x-forwarded-for': `192.0.2.${i + 1}` },
+        redirect: 'manual',
+      },
+    );
+    expect(response.status).toBe(i < 3 ? 302 : 429);
+  }
+});
+
+test.each([
+  {
+    name: 'equivalent IPv4 and mapped IPv6 addresses',
+    addresses: [
+      '192.0.2.1',
+      '::ffff:192.0.2.1',
+      '192.0.2.1',
+      '::ffff:c000:201',
+    ],
+  },
+  {
+    name: 'IPv6 addresses within the same /56',
+    addresses: [
+      '2001:db8:1234:1200::1',
+      '2001:db8:1234:1201::1',
+      '2001:db8:1234:12fe::1',
+      '2001:db8:1234:12ff::1',
+    ],
+  },
+])('$name share a limit', async ({ addresses }) => {
+  vi.stubEnv('CONTAINER_APP_NAME', 'frontend');
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const server = createApp().listen(0, '127.0.0.1');
+  onTestFinished(async () => {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+    warning.mockRestore();
+    vi.unstubAllEnvs();
+  });
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+
+  for (const [index, ip] of addresses.entries()) {
+    const response = await nativeFetch(
+      `http://127.0.0.1:${port}/forgot_password`,
+      {
+        method: 'POST',
+        headers: { 'x-forwarded-for': ip },
+        redirect: 'manual',
+      },
+    );
+    expect(response.status).toBe(index < 3 ? 302 : 429);
+  }
+});
+
+test('frontend shows backend rate-limit errors across different client IPs', async () => {
+  vi.stubEnv('CONTAINER_APP_NAME', 'frontend');
+  const backendFetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json({ message: 'Success' }))
+    .mockResolvedValueOnce(Response.json({ message: 'Success' }))
+    .mockResolvedValueOnce(Response.json({ message: 'Success' }))
+    .mockResolvedValueOnce(
+      Response.json(
+        { error: 'Too many requests. Please try again later.' },
+        { status: 429 },
+      ),
+    );
+  vi.stubGlobal('fetch', backendFetch);
+  const server = createApp().listen(0, '127.0.0.1');
+  onTestFinished(async () => {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+
+  for (let i = 1; i <= 4; i++) {
+    const response = await nativeFetch(
+      `http://127.0.0.1:${port}/forgot_password`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          'x-forwarded-for': `192.0.2.${i}`,
+        },
+        body: new URLSearchParams({ email: 'same@example.com' }),
+        redirect: 'manual',
+      },
+    );
+    expect(response.status).toBe(302);
+    if (i === 4) {
+      expect(response.headers.get('location')).toContain(
+        'Too%20many%20requests',
+      );
+    }
+  }
+  expect(backendFetch).toHaveBeenCalledTimes(4);
+});

@@ -2,7 +2,15 @@ import { once } from 'node:events';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 import { createApp } from './app';
 import { checkoutProducts } from './testFixtures';
 
@@ -41,7 +49,9 @@ describe('HTTP application', () => {
     await once(backendServer, 'listening');
     const { port: backendPort } = backendServer.address() as AddressInfo;
     process.env.BACKEND_URL = `http://127.0.0.1:${backendPort}`;
+  });
 
+  beforeEach(async () => {
     server = createApp().listen(0, '127.0.0.1');
     await once(server, 'listening');
 
@@ -58,17 +68,16 @@ describe('HTTP application', () => {
     } else {
       process.env.BACKEND_URL = originalBackendUrl;
     }
-    for (const s of [server, backendServer]) {
-      if (s) {
-        await new Promise<void>((resolve, reject) => {
-          s.close((error) => (error ? reject(error) : resolve()));
-        });
-      }
-    }
+    await new Promise<void>((resolve, reject) => {
+      backendServer.close((error) => (error ? reject(error) : resolve()));
+    });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.unstubAllGlobals();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
   });
 
   it('shows featured product images and a browse link on the home page', async () => {

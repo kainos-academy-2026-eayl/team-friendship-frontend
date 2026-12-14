@@ -8,6 +8,7 @@ import checkoutController from './controllers/checkoutController';
 import customerDetailsController from './controllers/customerDetailsController';
 import forgotPasswordController from './controllers/forgot-password-controller';
 import homeController from './controllers/homeController';
+import { ipRateLimit } from './controllers/ipRateLimit';
 import loginController from './controllers/loginController';
 import logoutController from './controllers/logoutController';
 import orderConfirmationController from './controllers/orderConfirmationController';
@@ -37,6 +38,11 @@ export function createApp(): Express {
   templates.addFilter('capitaliseName', capitaliseName);
 
   app.set('view engine', 'njk');
+
+  const azureIngress = Boolean(process.env.CONTAINER_APP_NAME);
+  app.post('/register', ipRateLimit(5, azureIngress));
+  app.post('/forgot_password', ipRateLimit(3, azureIngress));
+  app.post('/reset_password', ipRateLimit(5, azureIngress));
 
   app.use(express.static(resolve(process.cwd(), 'public')));
   app.use(cookieParser());
