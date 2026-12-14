@@ -2,6 +2,7 @@ import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { createApp } from './app';
+import { IpAttemptLimiter } from './services/ipAttemptLimiter';
 
 const nativeFetch = globalThis.fetch.bind(globalThis);
 
@@ -77,6 +78,8 @@ test.each(routes)(
     const blocked = await post('203.0.113.1, 192.0.2.1', 'other@example.com');
     expect(blocked.status).toBe(429);
     expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect(blocked.headers.get('ratelimit')).toContain(`limit=${limit}`);
+    expect(blocked.headers.get('ratelimit-policy')).toBe(`${limit};w=60`);
     expect(backendFetch).toHaveBeenCalledTimes(limit);
     expect(warning).toHaveBeenCalledWith('IP rate limit exceeded', {
       endpoint: path,
@@ -113,6 +116,45 @@ test('Azure mode rejects missing or invalid ingress addresses', async () => {
     expect(response.status).toBe(503);
   }
   expect(error).toHaveBeenCalledTimes(2);
+});
+
+test('same-origin checks reject cross-origin requests before controller actions', async () => {
+  vi.stubEnv('CONTAINER_APP_NAME', 'frontend');
+  const server = createApp().listen(0, '127.0.0.1');
+  onTestFinished(async () => {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+    vi.unstubAllEnvs();
+  });
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+
+  const crossOrigin = await nativeFetch(
+    `http://127.0.0.1:${port}/forgot_password`,
+    {
+      method: 'POST',
+      headers: {
+        origin: 'https://attacker.example',
+        'x-forwarded-for': '192.0.2.1',
+      },
+      redirect: 'manual',
+    },
+  );
+  expect(crossOrigin.status).toBe(403);
+
+  const sameOrigin = await nativeFetch(
+    `http://127.0.0.1:${port}/forgot_password`,
+    {
+      method: 'POST',
+      headers: {
+        origin: `http://127.0.0.1:${port}`,
+        'x-forwarded-for': '192.0.2.1',
+      },
+      redirect: 'manual',
+    },
+  );
+  expect(sameOrigin.status).toBe(302);
 });
 
 test('direct connections ignore forwarded headers', async () => {
@@ -186,6 +228,30 @@ test.each([
     );
     expect(response.status).toBe(index < 3 ? 302 : 429);
   }
+});
+
+test('IP attempt limits reset when the one-minute window expires', () => {
+  let now = 1_000;
+  const limiter = new IpAttemptLimiter(2, 60_000, () => now);
+
+  expect(limiter.consume('192.0.2.1')).toMatchObject({
+    allowed: true,
+    remaining: 1,
+  });
+  expect(limiter.consume('192.0.2.1')).toMatchObject({
+    allowed: true,
+    remaining: 0,
+  });
+  expect(limiter.consume('192.0.2.1')).toMatchObject({
+    allowed: false,
+    retryAfterSeconds: 60,
+  });
+
+  now += 60_000;
+  expect(limiter.consume('192.0.2.1')).toMatchObject({
+    allowed: true,
+    remaining: 1,
+  });
 });
 
 test('frontend shows backend rate-limit errors across different client IPs', async () => {

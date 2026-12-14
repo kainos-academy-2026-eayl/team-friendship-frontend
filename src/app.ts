@@ -6,9 +6,8 @@ import adminController from './controllers/adminController';
 import basketController from './controllers/basketController';
 import checkoutController from './controllers/checkoutController';
 import customerDetailsController from './controllers/customerDetailsController';
-import forgotPasswordController from './controllers/forgot-password-controller';
+import { createForgotPasswordController } from './controllers/forgot-password-controller';
 import homeController from './controllers/homeController';
-import { ipRateLimit } from './controllers/ipRateLimit';
 import loginController from './controllers/loginController';
 import logoutController from './controllers/logoutController';
 import orderConfirmationController from './controllers/orderConfirmationController';
@@ -16,8 +15,8 @@ import orderHistoryController from './controllers/orderHistoryController';
 import { requireSameOrigin } from './controllers/originGuard';
 import productController from './controllers/productController';
 import productDisplayController from './controllers/productDisplayController';
-import registerController from './controllers/registerController';
-import resetPasswordController from './controllers/resetPasswordController';
+import { createRegisterController } from './controllers/registerController';
+import { createResetPasswordController } from './controllers/resetPasswordController';
 import { loadSession, requireLogin } from './controllers/sessionController';
 import { getBasket } from './services/basketService';
 import { capitaliseName } from './utils/name';
@@ -40,9 +39,9 @@ export function createApp(): Express {
   app.set('view engine', 'njk');
 
   const azureIngress = Boolean(process.env.CONTAINER_APP_NAME);
-  app.post('/register', ipRateLimit(5, azureIngress));
-  app.post('/forgot_password', ipRateLimit(3, azureIngress));
-  app.post('/reset_password', ipRateLimit(5, azureIngress));
+  const registerController = createRegisterController(azureIngress);
+  const forgotPasswordController = createForgotPasswordController(azureIngress);
+  const resetPasswordController = createResetPasswordController(azureIngress);
 
   app.use(express.static(resolve(process.cwd(), 'public')));
   app.use(cookieParser());
