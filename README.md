@@ -222,6 +222,17 @@ Errors are displayed explicitly; missing data is never displayed as zero totals.
   This is a simple inventory increment, not a supplier purchase order.
   Return 404 for an unknown product, 401 for an invalid/expired session, and
   403 for a non-admin. Never rely on the frontend to enforce these permissions.
+  Each successful reorder is recorded in the admin audit log in the same
+  transaction.
+- `GET /admin/audit-log?limit=20`: require admin authorisation and return the
+  latest admin changes as `{ "entries": [{ "id", "occurredAt", "actorEmail",
+  "action", "description" }] }`, where `occurredAt` is an ISO 8601 timestamp.
+
+The dashboard's **Admin activity log** section shows the latest 20 changes,
+newest first, with times in UK time. The frontend only reads the log; entries
+are created by the backend, so browser requests cannot add or alter them. If
+the log cannot be loaded, only that section shows an error and the rest of the
+dashboard still works.
 
 The period dropdown uses an **Update overview** submit button, with no browser
 JavaScript. Reorder success redirects back to the selected period and fetches

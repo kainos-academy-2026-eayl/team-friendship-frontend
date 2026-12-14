@@ -81,8 +81,7 @@ router.post('/', async (req: Request, res: Response) => {
   );
 
   if (!result.ok) {
-    res.set('Cache-Control', 'no-store');
-    res.render('register/register', {
+    res.status(result.status).render('register/register', {
       page: registerPage,
       values,
       error: result.message,
