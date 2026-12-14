@@ -53,6 +53,28 @@ const dashboardSchema = z.object({
   ),
 });
 
+export const adminAuditLogLimit = 20;
+
+const auditLogSchema = z.object({
+  entries: z
+    .array(
+      z.object({
+        id: z.number().int().positive(),
+        occurredAt: z.iso.datetime({ offset: true }),
+        actorEmail: z.string().min(1),
+        action: z.string().min(1),
+        description: z.string().min(1),
+      }),
+    )
+    .max(adminAuditLogLimit),
+});
+
+const auditTimeFormat = new Intl.DateTimeFormat('en-GB', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'Europe/London',
+});
+
 type AdminResult<T> =
   | { ok: true; data: T }
   | { ok: false; status: number; message: string };
@@ -171,6 +193,28 @@ export async function getAdminDashboard(
     outOfStock: products.filter((product) => product.productStock === 0),
     lowStock: products.filter((product) => product.productStock > 0),
   };
+}
+
+export async function getAdminAuditLog(apiUrl: string, accessToken: string) {
+  const result = await adminRequest(
+    apiUrl,
+    `/admin/audit-log?limit=${adminAuditLogLimit}`,
+    accessToken,
+    auditLogSchema,
+  );
+  if (!result.ok) {
+    return {
+      ok: false as const,
+      message: 'Unable to load the admin activity log. Please try again later.',
+    };
+  }
+  const entries = [...result.data.entries]
+    .sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt))
+    .map((entry) => ({
+      ...entry,
+      occurredAtLabel: auditTimeFormat.format(new Date(entry.occurredAt)),
+    }));
+  return { ok: true as const, entries };
 }
 
 export async function reorderStock(

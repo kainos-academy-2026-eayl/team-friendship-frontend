@@ -10,6 +10,7 @@ import {
   adminPeriodSchema,
   adminPeriods,
   demoDiscountCodes,
+  getAdminAuditLog,
   getAdminDashboard,
   reorderStock,
 } from '../services/adminService';
@@ -51,14 +52,14 @@ router.get('/', async (req, res) => {
     return;
   }
 
-  const dashboard = await getAdminDashboard(
-    backendUrl(),
-    res.locals.accessToken,
-    period.data,
-  );
+  const [dashboard, auditLog] = await Promise.all([
+    getAdminDashboard(backendUrl(), res.locals.accessToken, period.data),
+    getAdminAuditLog(backendUrl(), res.locals.accessToken),
+  ]);
   res.render('admin/admin', {
     page,
     dashboard,
+    auditLog,
     discountCodes: demoDiscountCodes,
     periods: adminPeriods,
     period: period.data,
