@@ -416,8 +416,8 @@ describe('HTTP application', () => {
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         customerEmail: 'taken@example.com',
-        password: 'Valid123?',
-        confirmPassword: 'Valid123?',
+        password: 'Strong123!Ab',
+        confirmPassword: 'Strong123!Ab',
       }),
     });
 
