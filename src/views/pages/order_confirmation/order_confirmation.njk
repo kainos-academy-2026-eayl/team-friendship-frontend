@@ -13,6 +13,10 @@
     <h2 id="confirmation-reference">Order #{{ order.reference }}</h2>
     <p>Placed on {{ order.date }} (UK time)</p>
     <p><strong>Status:</strong> {{ order.status }}</p>
+    {% if order.payment %}
+    <p><strong>Payment reference:</strong> {{ order.payment.reference }}</p>
+    <p><strong>Card:</strong> <span aria-label="Card ending {{ order.payment.cardLast4 }}">{{ order.payment.maskedCardNumber }}</span></p>
+    {% endif %}
     {% if order.pending %}
     <p class="checkout-note">Your order is pending. This page does not confirm successful payment.</p>
     {% endif %}

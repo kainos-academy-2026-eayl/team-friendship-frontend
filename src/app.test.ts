@@ -443,7 +443,10 @@ describe('HTTP application', () => {
     );
     const response = await nativeFetch(`${baseUrl}/register`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...csrfHeaders(),
+      },
       body: new URLSearchParams({
         password: 'Strong123!Ab',
         confirmPassword: 'Strong123!Ab',
@@ -458,7 +461,10 @@ describe('HTTP application', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
     const response = await nativeFetch(`${baseUrl}/register`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...csrfHeaders(),
+      },
       body: new URLSearchParams({
         password: 'Strong123!Ab',
         confirmPassword: 'Strong123!Ab',
@@ -498,7 +504,10 @@ describe('HTTP application', () => {
     );
     const response = await nativeFetch(`${baseUrl}/register`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...csrfHeaders(),
+      },
       body: new URLSearchParams({
         password: 'Strong123!Ab',
         confirmPassword: 'Strong123!Ab',

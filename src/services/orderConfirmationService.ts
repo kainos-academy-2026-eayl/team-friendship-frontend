@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { confirmationOrderSchema } from '../models/orderConfirmationModel';
+import { maskCardNumber } from '../utils/card';
 
 export async function getOrderConfirmation(
   apiUrl: string,
@@ -68,6 +69,11 @@ export async function getOrderConfirmation(
           name: item.product.productName,
           quantity: item.quantity,
         })),
+        payment: order.payment && {
+          reference: order.payment.paymentReference,
+          cardLast4: order.payment.cardLast4,
+          maskedCardNumber: maskCardNumber(order.payment.cardLast4),
+        },
       },
     };
   } catch (error) {

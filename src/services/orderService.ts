@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type {
+  CardDetails,
   CreateOrderOptions,
   CreateOrderRequest,
   Order,
@@ -36,6 +37,13 @@ const orderSchema = z.object({
   discountCode: z.string().nullable(),
   discountAmount: z.number().nonnegative(),
   orderServices: z.array(orderServiceSchema),
+  payment: z
+    .object({
+      paymentReference: z.string().min(1),
+      status: z.string().min(1),
+      cardLast4: z.string().regex(/^\d{4}$/),
+    })
+    .nullable(),
 }) satisfies z.ZodType<Order>;
 
 const orderResponseSchema = z.object({ order: orderSchema });
@@ -103,10 +111,12 @@ export async function createOrder(
   accessToken: string,
   customerID: number,
   items: OrderItem[],
+  card: CardDetails,
   { deliveryAddress, discountCode }: CreateOrderOptions = {},
 ): Promise<OrderResult> {
   const payload: CreateOrderRequest = {
     customerID,
+    payment: { cardNumber: card.cardNumber, expiryDate: card.expiryDate },
     ...deliveryAddress,
     ...(discountCode ? { discountCode } : {}),
     orderServices: items,

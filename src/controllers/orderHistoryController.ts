@@ -4,12 +4,19 @@ import {
   getOrderHistory,
   type OrderHistoryItem,
 } from '../services/orderHistoryService';
+import { maskCardNumber } from '../utils/card';
 import orderHistoryPage from '../views/pages/order_history/order_history';
 import { backendUrl } from './sessionController';
 
 const router = Router();
 
 const placedOrderSchema = z.coerce.number().int().positive();
+
+function cardDisplay(cardLast4: unknown) {
+  return typeof cardLast4 === 'string' && /^\d{4}$/.test(cardLast4)
+    ? { cardLast4, maskedCardNumber: maskCardNumber(cardLast4) }
+    : { cardLast4: null, maskedCardNumber: null };
+}
 
 function groupByOrder(items: OrderHistoryItem[]) {
   const orders = new Map<
@@ -18,6 +25,9 @@ function groupByOrder(items: OrderHistoryItem[]) {
       orderId: number;
       date: string;
       status: string;
+      paymentReference: string | null;
+      cardLast4: string | null;
+      maskedCardNumber: string | null;
       items: { product: string; quantity: number }[];
     }
   >();
@@ -27,6 +37,8 @@ function groupByOrder(items: OrderHistoryItem[]) {
       orderId: item.orderId,
       date: item.date,
       status: item.status,
+      paymentReference: item.paymentReference ?? null,
+      ...cardDisplay(item.cardLast4),
       items: [],
     };
     order.items.push({ product: item.product, quantity: item.quantity });

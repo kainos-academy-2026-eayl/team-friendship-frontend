@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { createApp } from './app';
 import { IpAttemptLimiter } from './services/ipAttemptLimiter';
+import { csrfHeaders } from './testFixtures';
 
 const nativeFetch = globalThis.fetch.bind(globalThis);
 
@@ -59,6 +60,7 @@ test.each(routes)(
       nativeFetch(`http://127.0.0.1:${port}${path}`, {
         method: 'POST',
         headers: {
+          ...csrfHeaders(),
           'content-type': 'application/x-www-form-urlencoded',
           'x-forwarded-for': forwardedFor,
         },
@@ -112,6 +114,7 @@ test('invalid registration attempts count towards the limit without blocking pas
     nativeFetch(`http://127.0.0.1:${port}${path}`, {
       method: 'POST',
       headers: {
+        ...csrfHeaders(),
         'content-type': 'application/x-www-form-urlencoded',
         'x-forwarded-for': '192.0.2.1',
       },
@@ -154,7 +157,7 @@ test('Azure mode rejects missing or invalid ingress addresses', async () => {
   for (const headers of [{}, { 'x-forwarded-for': '192.0.2.1, invalid' }]) {
     const response = await nativeFetch(`http://127.0.0.1:${port}/register`, {
       method: 'POST',
-      headers,
+      headers: { ...csrfHeaders(), ...headers },
     });
     expect(response.status).toBe(503);
   }
@@ -178,6 +181,7 @@ test('same-origin checks reject cross-origin requests before controller actions'
     {
       method: 'POST',
       headers: {
+        ...csrfHeaders(),
         origin: 'https://attacker.example',
         'x-forwarded-for': '192.0.2.1',
       },
@@ -191,6 +195,7 @@ test('same-origin checks reject cross-origin requests before controller actions'
     {
       method: 'POST',
       headers: {
+        ...csrfHeaders(),
         origin: `http://127.0.0.1:${port}`,
         'x-forwarded-for': '192.0.2.1',
       },
@@ -219,7 +224,7 @@ test('direct connections ignore forwarded headers', async () => {
       `http://127.0.0.1:${port}/forgot_password`,
       {
         method: 'POST',
-        headers: { 'x-forwarded-for': `192.0.2.${i + 1}` },
+        headers: { ...csrfHeaders(), 'x-forwarded-for': `192.0.2.${i + 1}` },
         redirect: 'manual',
       },
     );
@@ -265,7 +270,7 @@ test.each([
       `http://127.0.0.1:${port}/forgot_password`,
       {
         method: 'POST',
-        headers: { 'x-forwarded-for': ip },
+        headers: { ...csrfHeaders(), 'x-forwarded-for': ip },
         redirect: 'manual',
       },
     );
@@ -328,6 +333,7 @@ test('frontend shows backend rate-limit errors across different client IPs', asy
       {
         method: 'POST',
         headers: {
+          ...csrfHeaders(),
           'content-type': 'application/x-www-form-urlencoded',
           'x-forwarded-for': `192.0.2.${i}`,
         },

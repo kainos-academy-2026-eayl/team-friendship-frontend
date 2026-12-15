@@ -13,4 +13,10 @@ export const confirmationOrderSchema = z.object({
       }),
     )
     .min(1),
+  payment: z
+    .object({
+      paymentReference: z.string().min(1),
+      cardLast4: z.string().regex(/^\d{4}$/),
+    })
+    .nullable(),
 });
