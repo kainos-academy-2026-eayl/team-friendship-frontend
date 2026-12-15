@@ -1,7 +1,7 @@
 import {
+  CSRF_COOKIE,
   CSRF_HEADER,
   createCsrfToken,
-  csrfCookieName,
   requireCsrfSecret,
 } from './controllers/csrfProtection';
 
@@ -30,7 +30,7 @@ export const checkoutProducts = [
 // A valid CSRF cookie/header pair for HTTP tests that submit forms directly.
 export function csrfHeaders(cookie?: string): Record<string, string> {
   const token = createCsrfToken(requireCsrfSecret());
-  const csrfCookie = `${csrfCookieName()}=${token}`;
+  const csrfCookie = `${CSRF_COOKIE}=${token}`;
   return {
     cookie: cookie ? `${cookie}; ${csrfCookie}` : csrfCookie,
     [CSRF_HEADER]: token,

@@ -111,8 +111,9 @@ token, implemented in [csrfProtection.ts](src/controllers/csrfProtection.ts)
 using the OWASP signed double-submit cookie pattern:
 
 - Each visitor gets a random token, HMAC-signed with `CSRF_SECRET`, in an
-  HttpOnly `SameSite=Lax` cookie (`__Host-csrf` in production, `csrf_token`
-  locally).
+  HttpOnly, Secure, `SameSite=Lax` cookie named `__Host-csrf` in every
+  environment. Browsers treat `http://localhost` as secure, so use
+  `localhost` (not `0.0.0.0` or a LAN IP) for local development.
 - POST forms include it as a hidden `_csrf` field via
   [csrf_field.njk](src/views/partials/csrf_field.njk); add
   `{% include "partials/csrf_field.njk" %}` to any new POST form.

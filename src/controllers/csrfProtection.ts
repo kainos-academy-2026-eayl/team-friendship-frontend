@@ -6,12 +6,9 @@ export const CSRF_HEADER = 'x-csrf-token';
 const MIN_SECRET_LENGTH = 32;
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-const isProduction = (): boolean => process.env.NODE_ENV === 'production';
-
-// The __Host- prefix stops sibling subdomains from planting their own token cookie.
-export function csrfCookieName(): string {
-  return isProduction() ? '__Host-csrf' : 'csrf_token';
-}
+// The __Host- prefix (which requires Secure) stops sibling subdomains from planting their own token cookie.
+// Browsers treat http://localhost as secure, so this also works in local development.
+export const CSRF_COOKIE = '__Host-csrf';
 
 export function requireCsrfSecret(): string {
   const secret = process.env.CSRF_SECRET;
@@ -65,15 +62,14 @@ function submittedToken(req: Request): unknown {
 
 export function csrfProtection(secret: string) {
   return (req: Request, res: Response, next: NextFunction): void => {
-    const cookieName = csrfCookieName();
-    const cookieToken: unknown = req.cookies?.[cookieName];
+    const cookieToken: unknown = req.cookies?.[CSRF_COOKIE];
     const hasValidCookie = isSignedToken(secret, cookieToken);
     const token = hasValidCookie ? cookieToken : createCsrfToken(secret);
 
     if (!hasValidCookie) {
-      res.cookie(cookieName, token, {
+      res.cookie(CSRF_COOKIE, token, {
         httpOnly: true,
-        secure: isProduction(),
+        secure: true,
         sameSite: 'lax',
         path: '/',
       });

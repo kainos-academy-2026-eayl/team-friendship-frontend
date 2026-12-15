@@ -80,7 +80,8 @@ describe('CSRF protection', () => {
     const [setCookie] = response.headers.getSetCookie();
     const html = await response.text();
 
-    expect(setCookie).toMatch(/^csrf_token=[^;]+;.*HttpOnly/);
+    expect(setCookie).toMatch(/^__Host-csrf=[^;]+;.*HttpOnly/);
+    expect(setCookie).toMatch(/Secure/);
     expect(setCookie).toMatch(/SameSite=Lax/);
     const token = setCookie?.split(';')[0]?.split('=')[1];
     expect(html).toContain(`name="_csrf" value="${token}"`);
@@ -107,7 +108,7 @@ describe('CSRF protection', () => {
   it('rejects a matching cookie and token not signed by the server', async () => {
     const forged = createCsrfToken('attacker'.repeat(4));
     const response = await postLogin({
-      cookie: `csrf_token=${forged}`,
+      cookie: `__Host-csrf=${forged}`,
       'x-csrf-token': forged,
     });
 
