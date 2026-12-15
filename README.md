@@ -1,5 +1,26 @@
 # Team Friendship Frontend
 
+## Registration and password reset limits
+
+The frontend limits POST requests per client IP in separate one-minute windows:
+five for `/register`, three for `/forgot_password`, and five for
+`/reset_password`. Excess requests return HTTP 429 with `Retry-After`, and the
+event is logged without the IP or account details. Backend email-based limits
+remain independent.
+
+On Azure Container Apps, detected through its built-in `CONTAINER_APP_NAME`,
+the frontend uses only the rightmost `X-Forwarded-For` address supplied by
+Container Apps ingress. A missing or invalid address results in HTTP 503 rather
+than trusting another header or disabling the limit. Outside Azure, it ignores
+forwarded headers and uses the direct connection's IP. This assumes all Azure
+traffic reaches the application through Container Apps ingress; if a different
+proxy is added, its trust and client-IP handling must be reviewed.
+
+The in-memory counters are per frontend instance and reset on restart. Other
+applications in the Container Apps environment can call the internal backend
+directly, bypassing frontend IP limits. Shared storage and additional internal
+access controls are needed if those cases must be protected.
+
 ## Basket and checkout
 
 Basket quantity and removal controls use `public/scripts/basket.js` to submit

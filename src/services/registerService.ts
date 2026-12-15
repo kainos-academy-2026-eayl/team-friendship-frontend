@@ -41,7 +41,7 @@ export async function register(
   } catch {
     return {
       ok: false,
-      status: 502,
+      status: 503,
       message: 'Unable to reach the server. Please try again.',
     };
   }
