@@ -13,6 +13,7 @@
         {% if outOfStock %}<p class="admin-stock-urgent">Action needed: this product is unavailable to customers.</p>{% endif %}
     </div>
     <form method="post" action="/admin/products/{{ product.productID }}/reorder">
+        {% include "partials/csrf_field.njk" %}
         <input type="hidden" name="period" value="{{ period }}">
         <button type="submit" aria-label="Reorder 20 units of {{ product.productName }}">Reorder +20</button>
     </form>

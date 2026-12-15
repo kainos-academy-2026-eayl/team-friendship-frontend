@@ -42,6 +42,7 @@
             </p>
 
             <form method="post" action="/basket/{{ product.basketID }}/quantity" class="basket-quantity-controls">
+                {% include "partials/csrf_field.njk" %}
                 <button type="submit" name="direction" value="decrease" aria-label="Decrease quantity of {{ product.name }}"{% if product.quantity <= 1 %} disabled{% endif %}>&#8722;</button>
                 <button type="submit" name="direction" value="increase" aria-label="Increase quantity of {{ product.name }}"{% if not product.canIncrease %} disabled{% endif %}>+</button>
                 <button type="submit" class="basket-remove" formaction="/basket/{{ product.basketID }}/remove" aria-label="Remove {{ product.name }} from basket">

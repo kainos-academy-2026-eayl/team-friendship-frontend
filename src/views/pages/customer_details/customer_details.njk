@@ -11,6 +11,7 @@
 {% if editing %}
 <p class="intro">Update your details and enter your current password to save. Your password will not be changed.</p>
 <form class="customer-details-form" method="post" action="/my_details/edit">
+    {% include "partials/csrf_field.njk" %}
     {{ defaultSubmit('Save details') }}
     {% for field in fields %}
     <label for="{{ field.name }}">{{ field.label }}</label>

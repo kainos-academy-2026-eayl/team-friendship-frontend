@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app';
-import { checkoutProducts } from './testFixtures';
+import { checkoutProducts, csrfHeaders } from './testFixtures';
 
 interface BackendCall {
   path: string;
@@ -118,7 +118,7 @@ function postForm(url: string, fields: Record<string, string>, cookie = '') {
     method: 'POST',
     headers: {
       'content-type': 'application/x-www-form-urlencoded',
-      ...(cookie && { cookie }),
+      ...csrfHeaders(cookie || undefined),
     },
     body: new URLSearchParams(fields),
     redirect: 'manual',
@@ -384,6 +384,7 @@ describe('session authentication', () => {
         'content-type': 'application/x-www-form-urlencoded',
         'sec-fetch-site': 'same-origin',
         origin: baseUrl,
+        ...csrfHeaders(),
       },
       body: new URLSearchParams({
         email: 'ada@example.com',
@@ -485,7 +486,9 @@ describe('session authentication', () => {
     refreshStatus = 503;
 
     const response = await fetch(`${baseUrl}/basket`, {
-      headers: { cookie: 'refresh_token=refresh-backend-down' },
+      headers: {
+        cookie: csrfHeaders('refresh_token=refresh-backend-down').cookie ?? '',
+      },
       redirect: 'manual',
     });
 

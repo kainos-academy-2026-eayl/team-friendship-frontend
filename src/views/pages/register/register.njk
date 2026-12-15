@@ -8,6 +8,7 @@
 <p class="intro">{{ page.intro }}</p>
 
 <form id="registration-form" method="post" action="{{ page.formAction }}">
+    {% include "partials/csrf_field.njk" %}
     {% from "partials/password_toggle.njk" import passwordToggle, defaultSubmit %}
     {{ defaultSubmit('Register') }}
 

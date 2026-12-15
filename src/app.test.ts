@@ -2,9 +2,17 @@ import { once } from 'node:events';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 import { createApp } from './app';
-import { checkoutProducts } from './testFixtures';
+import { checkoutProducts, csrfHeaders } from './testFixtures';
 
 const LOGGED_IN = 'access_token=test-access-token';
 
@@ -44,7 +52,9 @@ describe('HTTP application', () => {
     await once(backendServer, 'listening');
     const { port: backendPort } = backendServer.address() as AddressInfo;
     process.env.BACKEND_URL = `http://127.0.0.1:${backendPort}`;
+  });
 
+  beforeEach(async () => {
     server = createApp().listen(0, '127.0.0.1');
     await once(server, 'listening');
 
@@ -61,17 +71,16 @@ describe('HTTP application', () => {
     } else {
       process.env.BACKEND_URL = originalBackendUrl;
     }
-    for (const s of [server, backendServer]) {
-      if (s) {
-        await new Promise<void>((resolve, reject) => {
-          s.close((error) => (error ? reject(error) : resolve()));
-        });
-      }
-    }
+    await new Promise<void>((resolve, reject) => {
+      backendServer.close((error) => (error ? reject(error) : resolve()));
+    });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.unstubAllGlobals();
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
   });
 
   it('shows featured product images and a browse link on the home page', async () => {
@@ -194,7 +203,7 @@ describe('HTTP application', () => {
       method: 'POST',
       headers: {
         'content-type': 'application/x-www-form-urlencoded',
-        ...(cookie ? { cookie } : {}),
+        ...csrfHeaders(cookie),
       },
       body: new URLSearchParams(fields),
     });
@@ -306,7 +315,10 @@ describe('HTTP application', () => {
   it('rejects registration when passwords do not match', async () => {
     const response = await fetch(`${baseUrl}/register`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...csrfHeaders(),
+      },
       body: new URLSearchParams({
         password: 'password-one',
         confirmPassword: 'password-two',
@@ -323,7 +335,10 @@ describe('HTTP application', () => {
   it('preserves non-password fields when server-side validation fails', async () => {
     const response = await fetch(`${baseUrl}/register`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...csrfHeaders(),
+      },
       body: new URLSearchParams({
         customerForename: 'Ada "Example"',
         customerEmail: 'ada@example.com',
@@ -364,7 +379,10 @@ describe('HTTP application', () => {
     async (password, firstMessage, secondMessage) => {
       const response = await fetch(`${baseUrl}/register`, {
         method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          ...csrfHeaders(),
+        },
         body: new URLSearchParams({
           password,
           confirmPassword: password,
@@ -394,7 +412,10 @@ describe('HTTP application', () => {
 
     const response = await fetch(`${baseUrl}/register`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...csrfHeaders(),
+      },
       body: new URLSearchParams({
         password: 'Strong123!Ab',
         confirmPassword: 'Strong123!Ab',
@@ -410,10 +431,53 @@ describe('HTTP application', () => {
     });
   });
 
+  it('renders the backend registration failure with its status', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json(
+          { message: 'Registration unavailable.' },
+          { status: 429 },
+        ),
+      ),
+    );
+    const response = await nativeFetch(`${baseUrl}/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        password: 'Strong123!Ab',
+        confirmPassword: 'Strong123!Ab',
+      }),
+    });
+
+    expect(response.status).toBe(429);
+    expect(await response.text()).toContain('Registration unavailable.');
+  });
+
+  it('renders a service-unavailable error when registration cannot reach the backend', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    const response = await nativeFetch(`${baseUrl}/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        password: 'Strong123!Ab',
+        confirmPassword: 'Strong123!Ab',
+      }),
+    });
+
+    expect(response.status).toBe(503);
+    expect(await response.text()).toContain(
+      'Unable to reach the server. Please try again.',
+    );
+  });
+
   it('returns the backend status and generic message when registration fails', async () => {
     const response = await fetch(`${baseUrl}/register`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...csrfHeaders(),
+      },
       body: new URLSearchParams({
         customerEmail: 'taken@example.com',
         password: 'Strong123!Ab',
@@ -423,6 +487,26 @@ describe('HTTP application', () => {
 
     expect(response.status).toBe(400);
     expect(await response.text()).toContain('Invalid email or password.');
+  });
+
+  it('returns a bad gateway status for a backend registration server error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({ message: 'Registration failed.' }, { status: 500 }),
+      ),
+    );
+    const response = await nativeFetch(`${baseUrl}/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        password: 'Strong123!Ab',
+        confirmPassword: 'Strong123!Ab',
+      }),
+    });
+
+    expect(response.status).toBe(502);
+    expect(await response.text()).toContain('Registration failed.');
   });
 
   it('serves the forgot-password page and form', async () => {
@@ -465,6 +549,7 @@ describe('HTTP application', () => {
       method: 'POST',
       headers: {
         'content-type': 'application/x-www-form-urlencoded',
+        ...csrfHeaders(),
       },
       body: new URLSearchParams({
         email: 'person@example.com',
@@ -566,7 +651,10 @@ describe('HTTP application', () => {
 
     await fetch(`${baseUrl}/login`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...csrfHeaders(),
+      },
       body: new URLSearchParams({
         email: 'person@example.com',
         password: 'Secret123!',
@@ -594,7 +682,10 @@ describe('HTTP application', () => {
   it('redirects to the forgot-password page when the email is missing', async () => {
     const response = await fetch(`${baseUrl}/forgot_password`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...csrfHeaders(),
+      },
       body: '',
       redirect: 'manual',
     });

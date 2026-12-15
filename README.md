@@ -1,5 +1,26 @@
 # Team Friendship Frontend
 
+## Registration and password reset limits
+
+The frontend limits POST requests per client IP in separate one-minute windows:
+five for `/register`, three for `/forgot_password`, and five for
+`/reset_password`. Excess requests return HTTP 429 with `Retry-After`, and the
+event is logged without the IP or account details. Backend email-based limits
+remain independent.
+
+On Azure Container Apps, detected through its built-in `CONTAINER_APP_NAME`,
+the frontend uses only the rightmost `X-Forwarded-For` address supplied by
+Container Apps ingress. A missing or invalid address results in HTTP 503 rather
+than trusting another header or disabling the limit. Outside Azure, it ignores
+forwarded headers and uses the direct connection's IP. This assumes all Azure
+traffic reaches the application through Container Apps ingress; if a different
+proxy is added, its trust and client-IP handling must be reviewed.
+
+The in-memory counters are per frontend instance and reset on restart. Other
+applications in the Container Apps environment can call the internal backend
+directly, bypassing frontend IP limits. Shared storage and additional internal
+access controls are needed if those cases must be protected.
+
 ## Basket and checkout
 
 Basket quantity and removal controls use `public/scripts/basket.js` to submit
@@ -118,6 +139,33 @@ name and surname. The backend's `GET /me` response supplies `firstName` and
 staff. Names are HTML-escaped, are reloaded after session refresh, and are not
 displayed when logged out. Authenticated pages use `Cache-Control: no-store`.
 
+## CSRF protection
+
+Every state-changing request (POST, PUT, PATCH, DELETE) must carry an anti-CSRF
+token, implemented in [csrfProtection.ts](src/controllers/csrfProtection.ts)
+using the OWASP signed double-submit cookie pattern:
+
+- Each visitor gets a random token, HMAC-signed with `CSRF_SECRET`, in an
+  HttpOnly, Secure, `SameSite=Lax` cookie named `__Host-csrf` in every
+  environment. Browsers treat `http://localhost` as secure, so use
+  `localhost` (not `0.0.0.0` or a LAN IP) for local development.
+- POST forms include it as a hidden `_csrf` field via
+  [csrf_field.njk](src/views/partials/csrf_field.njk); add
+  `{% include "partials/csrf_field.njk" %}` to any new POST form.
+- Background requests (`basket.js`, `product-quantity.js`) also send it in the
+  `x-csrf-token` header.
+- Requests whose token is missing, unsigned or different from the cookie get
+  `403` before any controller runs. The `_csrf` field is removed from the body,
+  so it is never forwarded to the backend.
+
+This runs alongside the same-origin check in
+[originGuard.ts](src/controllers/originGuard.ts). GET requests must not change
+state.
+
+`CSRF_SECRET` is required (at least 32 characters) and the app refuses to start
+without it. Generate one locally with `openssl rand -base64 48` and add it to
+`.env`. In Azure it comes from the `CSRF-SECRET` Key Vault secret.
+
 ## Development checks
 
 The home page's featured products use a small browser-side carousel script.
@@ -187,7 +235,7 @@ HttpOnly session cookies and sends the access token to the backend as a Bearer
 token. Every request checks `/me`; only `role: "admin"` can access the page or
 submit a reorder. The admin sidebar link is visible only to verified admins.
 Responses use `Cache-Control: no-store`; stock changes are POST-only and protected
-by the application's same-origin middleware.
+by the application's same-origin and CSRF token middleware.
 
 ### Backend API required (not implemented in this frontend)
 

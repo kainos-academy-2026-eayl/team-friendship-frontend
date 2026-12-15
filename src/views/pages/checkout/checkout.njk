@@ -66,6 +66,7 @@
 
   <section class="checkout-section">
     <form id="checkout-form" method="post" action="/checkout" novalidate>
+        {% include "partials/csrf_field.njk" %}
     {% if formError %}
     <p class="error-message" role="alert">{{ formError }}</p>
     {% endif %}
