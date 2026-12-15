@@ -104,6 +104,32 @@ name and surname. The backend's `GET /me` response supplies `firstName` and
 staff. Names are HTML-escaped, are reloaded after session refresh, and are not
 displayed when logged out. Authenticated pages use `Cache-Control: no-store`.
 
+## CSRF protection
+
+Every state-changing request (POST, PUT, PATCH, DELETE) must carry an anti-CSRF
+token, implemented in [csrfProtection.ts](src/controllers/csrfProtection.ts)
+using the OWASP signed double-submit cookie pattern:
+
+- Each visitor gets a random token, HMAC-signed with `CSRF_SECRET`, in an
+  HttpOnly `SameSite=Lax` cookie (`__Host-csrf` in production, `csrf_token`
+  locally).
+- POST forms include it as a hidden `_csrf` field via
+  [csrf_field.njk](src/views/partials/csrf_field.njk); add
+  `{% include "partials/csrf_field.njk" %}` to any new POST form.
+- Background requests (`basket.js`, `product-quantity.js`) also send it in the
+  `x-csrf-token` header.
+- Requests whose token is missing, unsigned or different from the cookie get
+  `403` before any controller runs. The `_csrf` field is removed from the body,
+  so it is never forwarded to the backend.
+
+This runs alongside the same-origin check in
+[originGuard.ts](src/controllers/originGuard.ts). GET requests must not change
+state.
+
+`CSRF_SECRET` is required (at least 32 characters) and the app refuses to start
+without it. Generate one locally with `openssl rand -base64 48` and add it to
+`.env`. In Azure it comes from the `CSRF-SECRET` Key Vault secret.
+
 ## Development checks
 
 The home page's featured products use a small browser-side carousel script.
@@ -173,7 +199,7 @@ HttpOnly session cookies and sends the access token to the backend as a Bearer
 token. Every request checks `/me`; only `role: "admin"` can access the page or
 submit a reorder. The admin sidebar link is visible only to verified admins.
 Responses use `Cache-Control: no-store`; stock changes are POST-only and protected
-by the application's same-origin middleware.
+by the application's same-origin and CSRF token middleware.
 
 ### Backend API required (not implemented in this frontend)
 

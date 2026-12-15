@@ -21,6 +21,7 @@
 
     const data = new FormData(form);
     data.set(button.name, button.value);
+    const csrfToken = data.get('_csrf');
     const body = new URLSearchParams();
     for (const [name, value] of data) {
       if (typeof value === 'string') body.append(name, value);
@@ -39,6 +40,8 @@
       const response = await fetch(action, {
         method: 'POST',
         credentials: 'same-origin',
+        headers:
+          typeof csrfToken === 'string' ? { 'x-csrf-token': csrfToken } : {},
         body,
       });
       if (new URL(response.url).pathname !== action) {

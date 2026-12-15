@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app';
-import { checkoutProducts } from './testFixtures';
+import { checkoutProducts, csrfHeaders } from './testFixtures';
 
 const orderRequests: { authorization?: string; body: unknown }[] = [];
 const discountLookups: string[] = [];
@@ -223,7 +223,7 @@ describe('checkout', () => {
     fetch(`${baseUrl}/checkout`, {
       method: 'POST',
       headers: {
-        cookie: cookie(customerId),
+        ...csrfHeaders(cookie(customerId)),
         'content-type': 'application/x-www-form-urlencoded',
         origin: baseUrl,
       },
@@ -268,7 +268,7 @@ describe('checkout', () => {
       fetch(`${baseUrl}/products/${id}/add-to-basket`, {
         method: 'POST',
         headers: {
-          cookie: auth,
+          ...csrfHeaders(auth),
           'content-type': 'application/x-www-form-urlencoded',
         },
         body: new URLSearchParams({ quantity }),
@@ -352,7 +352,7 @@ describe('checkout', () => {
       await fetch(`${baseUrl}/products/12/add-to-basket`, {
         method: 'POST',
         headers: {
-          cookie: cookie(3),
+          ...csrfHeaders(cookie(3)),
           'content-type': 'application/x-www-form-urlencoded',
         },
         body: new URLSearchParams({ quantity: '2' }),
@@ -361,7 +361,7 @@ describe('checkout', () => {
       expect(await readHeader()).toContain('aria-label="View basket, 5 items"');
       await fetch(`${baseUrl}/basket/3/remove`, {
         method: 'POST',
-        headers: { cookie: cookie(3) },
+        headers: { ...csrfHeaders(cookie(3)) },
         redirect: 'manual',
       });
       expect(await readHeader()).toContain('aria-label="View basket, 3 items"');
@@ -387,7 +387,7 @@ describe('checkout', () => {
         fetch(`${baseUrl}/products/12/quantity`, {
           method: 'POST',
           headers: {
-            cookie: cookie(3),
+            ...csrfHeaders(cookie(3)),
             'content-type': 'application/x-www-form-urlencoded',
           },
           body: new URLSearchParams({ quantity, direction }),
@@ -405,7 +405,7 @@ describe('checkout', () => {
       const response = await fetch(`${baseUrl}/products/12/add-to-basket`, {
         method: 'POST',
         headers: {
-          cookie: cookie(3),
+          ...csrfHeaders(cookie(3)),
           'content-type': 'application/x-www-form-urlencoded',
         },
         body: new URLSearchParams({ quantity: '2' }),
@@ -446,7 +446,7 @@ describe('checkout', () => {
       expect(before).toContain('aria-label="Remove Catan from basket"');
       const response = await fetch(`${baseUrl}/basket/2/remove`, {
         method: 'POST',
-        headers: { cookie: cookie(3) },
+        headers: { ...csrfHeaders(cookie(3)) },
         redirect: 'manual',
       });
       expect(response.status).toBe(303);
@@ -460,7 +460,7 @@ describe('checkout', () => {
     it('shows removal errors without redirecting as successful', async () => {
       const response = await fetch(`${baseUrl}/basket/99/remove`, {
         method: 'POST',
-        headers: { cookie: cookie(3) },
+        headers: { ...csrfHeaders(cookie(3)) },
         redirect: 'manual',
       });
       expect(response.status).toBe(404);
@@ -484,7 +484,7 @@ describe('checkout', () => {
       fetch(`${baseUrl}/basket/2/quantity`, {
         method: 'POST',
         headers: {
-          cookie: cookie(3),
+          ...csrfHeaders(cookie(3)),
           'content-type': 'application/x-www-form-urlencoded',
         },
         body: new URLSearchParams({ direction }),
@@ -525,7 +525,7 @@ describe('checkout', () => {
       const response = await fetch(`${baseUrl}/products/12/add-to-basket`, {
         method: 'POST',
         headers: {
-          cookie: cookie(3),
+          ...csrfHeaders(cookie(3)),
           'content-type': 'application/x-www-form-urlencoded',
         },
         body: new URLSearchParams({ quantity: '14' }),

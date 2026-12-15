@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app';
+import { csrfHeaders } from './testFixtures';
 
 const LOGGED_IN = 'access_token=access-valid';
 const SESSION_CUSTOMER_ID = 7;
@@ -241,7 +242,10 @@ describe('order history page', () => {
   it('does not set a customerID cookie on login', async () => {
     const response = await fetch(`${baseUrl}/login`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...csrfHeaders(),
+      },
       body: new URLSearchParams({ email: 'eva@example.com', password: 'x' }),
       redirect: 'manual',
     });

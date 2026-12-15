@@ -56,6 +56,7 @@ function setup() {
     FormData: class extends Map {
       constructor() {
         super();
+        this.set('_csrf', 'form-token');
         this.set('quantity', '1');
       }
     },
@@ -93,7 +94,10 @@ describe('in-place basket updates', () => {
     expect(test.event.preventDefault).toHaveBeenCalled();
     expect(test.fetch).toHaveBeenCalledWith(
       'http://localhost/basket/1/quantity',
-      expect.objectContaining({ method: 'POST' }),
+      expect.objectContaining({
+        method: 'POST',
+        headers: { 'x-csrf-token': 'form-token' },
+      }),
     );
     expect(test.content.replaceChildren).toHaveBeenCalledWith('updated basket');
     expect(test.link.replaceWith).toHaveBeenCalledWith(test.newLink);

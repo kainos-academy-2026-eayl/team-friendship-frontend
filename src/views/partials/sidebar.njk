@@ -25,6 +25,7 @@
             {% if isLoggedIn %}
             <li>
                 <form method="post" action="/logout">
+                    {% include "partials/csrf_field.njk" %}
                     <button type="submit" id="logout-button" class="sidebar-logout">Logout</button>
                 </form>
             </li>

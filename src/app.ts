@@ -5,6 +5,10 @@ import nunjucks from 'nunjucks';
 import adminController from './controllers/adminController';
 import basketController from './controllers/basketController';
 import checkoutController from './controllers/checkoutController';
+import {
+  csrfProtection,
+  requireCsrfSecret,
+} from './controllers/csrfProtection';
 import customerDetailsController from './controllers/customerDetailsController';
 import forgotPasswordController from './controllers/forgot-password-controller';
 import homeController from './controllers/homeController';
@@ -25,6 +29,7 @@ import sidebarNavigation from './views/partials/sidebar_navigation';
 
 export function createApp(): Express {
   const app = express();
+  const csrfSecret = requireCsrfSecret();
   const viewsDirectory = resolve(process.cwd(), 'src/views');
 
   const templates = nunjucks.configure(
@@ -40,7 +45,9 @@ export function createApp(): Express {
 
   app.use(express.static(resolve(process.cwd(), 'public')));
   app.use(cookieParser());
+  app.use(express.urlencoded({ extended: false }));
   app.use(requireSameOrigin);
+  app.use(csrfProtection(csrfSecret));
   // Before loadSession so logout revokes the existing refresh token instead of rotating it first.
   app.use('/logout', logoutController);
   app.use(loadSession);
@@ -70,7 +77,6 @@ export function createApp(): Express {
     next();
   });
 
-  app.use(express.urlencoded({ extended: false }));
   app.use('/login', loginController);
   app.use('/my_details', customerDetailsController);
   app.use('/admin', adminController);
