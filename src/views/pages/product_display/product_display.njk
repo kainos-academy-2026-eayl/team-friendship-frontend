@@ -36,6 +36,7 @@
 <div class="actions">
 
   <form method="post" action="/products/{{ product.id }}/add-to-basket" data-product-quantity-form>
+    {% include "partials/csrf_field.njk" %}
     {% set selectedQuantity = quantity or 1 %}
     {% if remainingStock > 0 and selectedQuantity > remainingStock %}{% set selectedQuantity = remainingStock %}{% endif %}
     <p id="quantity-label">Quantity</p>

@@ -12,6 +12,7 @@ import {
   vi,
 } from 'vitest';
 import { createApp } from './app';
+import { csrfHeaders } from './testFixtures';
 
 const products = [
   { productID: 1, productName: 'Empty shelf', productStock: 0 },
@@ -199,7 +200,10 @@ describe('admin portal', () => {
   function post(path: string, fields: Record<string, string>, cookie = '') {
     return fetch(`${baseUrl}${path}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded', cookie },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...csrfHeaders(cookie),
+      },
       body: new URLSearchParams(fields),
       redirect: 'manual',
     });

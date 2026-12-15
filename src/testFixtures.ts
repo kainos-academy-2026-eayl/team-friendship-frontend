@@ -1,3 +1,10 @@
+import {
+  CSRF_COOKIE,
+  CSRF_HEADER,
+  createCsrfToken,
+  requireCsrfSecret,
+} from './controllers/csrfProtection';
+
 // Backend-shaped sample products used by HTTP tests.
 export const checkoutProducts = [
   {
@@ -19,3 +26,13 @@ export const checkoutProducts = [
     productStock: 15,
   },
 ];
+
+// A valid CSRF cookie/header pair for HTTP tests that submit forms directly.
+export function csrfHeaders(cookie?: string): Record<string, string> {
+  const token = createCsrfToken(requireCsrfSecret());
+  const csrfCookie = `${CSRF_COOKIE}=${token}`;
+  return {
+    cookie: cookie ? `${cookie}; ${csrfCookie}` : csrfCookie,
+    [CSRF_HEADER]: token,
+  };
+}

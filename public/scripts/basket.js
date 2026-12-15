@@ -18,6 +18,7 @@
     if (!content || !status) return;
     const data = new FormData(form);
     if (button.name) data.set(button.name, button.value);
+    const csrfToken = data.get('_csrf');
     const body = new URLSearchParams();
     for (const [name, value] of data) {
       if (typeof value === 'string') body.append(name, value);
@@ -36,6 +37,8 @@
         {
           method: 'POST',
           credentials: 'same-origin',
+          headers:
+            typeof csrfToken === 'string' ? { 'x-csrf-token': csrfToken } : {},
           body,
         },
       );

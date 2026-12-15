@@ -14,6 +14,7 @@
 <p class="intro">{{ page.intro }}</p>
 
 <form id="login-form" method="post" action="/login">
+    {% include "partials/csrf_field.njk" %}
     {{ defaultSubmit('Login') }}
     {% if returnTo %}
     <input type="hidden" name="returnTo" value="{{ returnTo }}">

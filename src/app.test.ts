@@ -12,7 +12,7 @@ import {
   it,
 } from 'vitest';
 import { createApp } from './app';
-import { checkoutProducts } from './testFixtures';
+import { checkoutProducts, csrfHeaders } from './testFixtures';
 
 const LOGGED_IN = 'access_token=test-access-token';
 
@@ -203,7 +203,7 @@ describe('HTTP application', () => {
       method: 'POST',
       headers: {
         'content-type': 'application/x-www-form-urlencoded',
-        ...(cookie ? { cookie } : {}),
+        ...csrfHeaders(cookie),
       },
       body: new URLSearchParams(fields),
     });
@@ -315,7 +315,10 @@ describe('HTTP application', () => {
   it('rejects registration when passwords do not match', async () => {
     const response = await fetch(`${baseUrl}/register`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...csrfHeaders(),
+      },
       body: new URLSearchParams({
         password: 'password-one',
         confirmPassword: 'password-two',
@@ -332,7 +335,10 @@ describe('HTTP application', () => {
   it('preserves non-password fields when server-side validation fails', async () => {
     const response = await fetch(`${baseUrl}/register`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...csrfHeaders(),
+      },
       body: new URLSearchParams({
         customerForename: 'Ada "Example"',
         customerEmail: 'ada@example.com',
@@ -373,7 +379,10 @@ describe('HTTP application', () => {
     async (password, firstMessage, secondMessage) => {
       const response = await fetch(`${baseUrl}/register`, {
         method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          ...csrfHeaders(),
+        },
         body: new URLSearchParams({
           password,
           confirmPassword: password,
@@ -403,7 +412,10 @@ describe('HTTP application', () => {
 
     const response = await fetch(`${baseUrl}/register`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...csrfHeaders(),
+      },
       body: new URLSearchParams({
         password: 'Strong123!Ab',
         confirmPassword: 'Strong123!Ab',
@@ -462,7 +474,10 @@ describe('HTTP application', () => {
   it('returns the backend status and generic message when registration fails', async () => {
     const response = await fetch(`${baseUrl}/register`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...csrfHeaders(),
+      },
       body: new URLSearchParams({
         customerEmail: 'taken@example.com',
         password: 'Strong123!Ab',
@@ -534,6 +549,7 @@ describe('HTTP application', () => {
       method: 'POST',
       headers: {
         'content-type': 'application/x-www-form-urlencoded',
+        ...csrfHeaders(),
       },
       body: new URLSearchParams({
         email: 'person@example.com',
@@ -635,7 +651,10 @@ describe('HTTP application', () => {
 
     await fetch(`${baseUrl}/login`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...csrfHeaders(),
+      },
       body: new URLSearchParams({
         email: 'person@example.com',
         password: 'Secret123!',
@@ -663,7 +682,10 @@ describe('HTTP application', () => {
   it('redirects to the forgot-password page when the email is missing', async () => {
     const response = await fetch(`${baseUrl}/forgot_password`, {
       method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...csrfHeaders(),
+      },
       body: '',
       redirect: 'manual',
     });
