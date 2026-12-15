@@ -4,6 +4,10 @@ import {
   createCsrfToken,
   requireCsrfSecret,
 } from './controllers/csrfProtection';
+import {
+  encodeResetLink,
+  RESET_LINK_COOKIE,
+} from './services/resetLinkService';
 
 // Backend-shaped sample products used by HTTP tests.
 export const checkoutProducts = [
@@ -35,4 +39,12 @@ export function csrfHeaders(cookie?: string): Record<string, string> {
     cookie: cookie ? `${cookie}; ${csrfCookie}` : csrfCookie,
     [CSRF_HEADER]: token,
   };
+}
+
+// A saved reset-link cookie, as set after opening an emailed password reset link.
+export function resetLinkCookie(
+  email = 'person@example.com',
+  token = 'reset-token',
+): string {
+  return `${RESET_LINK_COOKIE}=${encodeResetLink({ email, token })}`;
 }

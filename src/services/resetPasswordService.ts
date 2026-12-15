@@ -62,7 +62,6 @@ export const resetPasswordFieldNames = resetPasswordPage.fields.map(
 
 export function getResetPasswordPage(
   email: string,
-  token = '',
   errors: ResetPasswordErrors = {},
   passwordState: PasswordState = emptyPasswordState,
 ) {
@@ -72,7 +71,6 @@ export function getResetPasswordPage(
       fields: applyPasswordState(resetPasswordPage.fields, passwordState),
     },
     email,
-    token,
     errors,
   };
 }

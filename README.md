@@ -195,9 +195,19 @@ Local hooks can be bypassed, so CI runs the checks independently.
 ## Reset password page
 
 Set `BACKEND_URL` to the backend origin. The reset email link should point to
-`/reset_password` with both `email` and `token` query parameters. The email is
-displayed read-only and the token is kept in a hidden form field. Each password
-field has its own Show/Hide control.
+`/reset_password` with both `email` and `token` query parameters.
+
+Opening the link does not render the form directly. The controller
+([resetPasswordController.ts](src/controllers/resetPasswordController.ts), using
+[resetLinkService.ts](src/services/resetLinkService.ts)) saves the email and
+token in a 15-minute `__Host-reset-link` cookie (HttpOnly, Secure, SameSite=Lax)
+and immediately redirects (303) to `/reset_password` without query parameters.
+This keeps the token out of the address bar, browser history and referrers, and
+it is never rendered into the page HTML. Incomplete links clear any saved link.
+The reset page responds with `Cache-Control: no-store` and
+`Referrer-Policy: no-referrer`. The email is displayed read-only from the saved
+link; without a valid saved link the page asks the user to request a new one.
+Each password field has its own Show/Hide control.
 The page is rendered server-side by [resetPasswordController.ts](src/controllers/resetPasswordController.ts)
 using [resetPasswordService.ts](src/services/resetPasswordService.ts).
 The password Show/Hide eye is also server-side: it is a submit button that posts
@@ -206,12 +216,12 @@ page), and [passwordVisibilityService.ts](src/services/passwordVisibilityService
 decides which fields to re-render as visible. No browser JavaScript is used.
 Submitting the form posts to `/reset_password`, where the server checks that the
 new password has at least 8 characters, one number and one special character,
-and that both passwords match. The frontend then posts the email, token and new
-password to the backend's `/reset-password` endpoint. The backend validates the
-single-use token and saves the hashed password in the database; its response is
-shown on the reset page. Errors are shown under each field.
-When reset submission is implemented, the account must be identified using a
-validated reset token, not the editable URL email parameter.
+and that both passwords match. The frontend then posts the email and token from
+the saved link, with the new password, to the backend's `/reset-password`
+endpoint; email or token fields submitted in the form are ignored. The backend
+validates the single-use token and saves the hashed password in the database;
+its response is shown on the reset page, and the saved link is cleared after a
+successful reset. Errors are shown under each field.
 
 ## Admin portal (frontend integration)
 

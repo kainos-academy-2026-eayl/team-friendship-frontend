@@ -5,6 +5,5 @@ public/scripts/*
 !public/scripts/theme.js
 !public/scripts/basket.js
 !public/scripts/product-quantity.js
-!public/scripts/reset-password-link.js
 .env
 .DS_Store

@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { createApp } from './app';
 import { IpAttemptLimiter } from './services/ipAttemptLimiter';
-import { csrfHeaders } from './testFixtures';
+import { csrfHeaders, resetLinkCookie } from './testFixtures';
 
 const nativeFetch = globalThis.fetch.bind(globalThis);
 
@@ -14,6 +14,7 @@ const routes = [
     status: 302,
     body: { password: 'Strong123!Ab', confirmPassword: 'Strong123!Ab' },
     emailField: 'customerEmail',
+    cookie: undefined,
   },
   {
     path: '/forgot_password',
@@ -21,23 +22,21 @@ const routes = [
     status: 302,
     body: {},
     emailField: 'email',
+    cookie: undefined,
   },
   {
     path: '/reset_password',
     limit: 5,
     status: 200,
-    body: {
-      token: 'reset-token',
-      newPassword: 'Strong123!Ab',
-      confirmPassword: 'Strong123!Ab',
-    },
+    body: { newPassword: 'Strong123!Ab', confirmPassword: 'Strong123!Ab' },
     emailField: 'email',
+    cookie: resetLinkCookie(),
   },
 ];
 
 test.each(routes)(
   '$path applies a per-IP limit despite spoofed forwarded addresses',
-  async ({ path, limit, status, body, emailField }) => {
+  async ({ path, limit, status, body, emailField, cookie }) => {
     vi.stubEnv('CONTAINER_APP_NAME', 'frontend');
     const backendFetch = vi.fn(async () =>
       Response.json({ message: 'Success' }),
@@ -60,7 +59,7 @@ test.each(routes)(
       nativeFetch(`http://127.0.0.1:${port}${path}`, {
         method: 'POST',
         headers: {
-          ...csrfHeaders(),
+          ...csrfHeaders(cookie),
           'content-type': 'application/x-www-form-urlencoded',
           'x-forwarded-for': forwardedFor,
         },
