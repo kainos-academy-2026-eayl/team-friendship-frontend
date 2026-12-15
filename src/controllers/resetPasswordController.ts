@@ -17,6 +17,12 @@ export function createResetPasswordController(azureIngress: boolean): Router {
   const router = Router();
   const limiter = new IpAttemptLimiter(5, 60_000);
 
+  router.use((_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    res.set('Referrer-Policy', 'no-referrer');
+    next();
+  });
+
   router.get('/', (req: Request, res: Response) => {
     const email = asString(req.query.email);
     const token = asString(req.query.token);

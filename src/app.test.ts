@@ -527,6 +527,8 @@ describe('HTTP application', () => {
     const body = await response.text();
 
     expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('referrer-policy')).toBe('no-referrer');
     expect(body).toContain('value="person+reset@example.com" readonly');
     expect(body).toContain('type="hidden" name="token" value="reset-token"');
     expect(body).toContain('method="post" action="/reset_password"');
@@ -538,6 +540,20 @@ describe('HTTP application', () => {
     expect(body).not.toContain('/scripts/password-validation.js');
     expect(body).not.toContain('aria-invalid="true"');
     expect(body).toContain('<script src="/scripts/theme.js"></script>');
+    expect(body).toContain(
+      '<script src="/scripts/reset-password-link.js"></script>',
+    );
+  });
+
+  it('serves the reset page for fragment-based links without putting credentials in HTML', async () => {
+    const response = await fetch(`${baseUrl}/reset_password`);
+    const body = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(body).toContain('name="token" value=""');
+    expect(body).toContain('id="reset-email"');
+    expect(body).toContain('New password reset links require JavaScript.');
   });
 
   const postResetPassword = (
