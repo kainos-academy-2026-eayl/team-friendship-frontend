@@ -171,6 +171,11 @@ function createFakeBackend() {
       postcode: req.body.postcode ?? 'BT16 AAA',
       discountCode: req.body.discountCode ?? null,
       discountAmount: req.body.discountCode ? 21.6 : 0,
+      payment: {
+        paymentReference: 'PAY-0123456789ABCDEF',
+        status: 'succeeded',
+        cardLast4: String(req.body.payment?.cardNumber ?? '').slice(-4),
+      },
       orderServices: req.body.orderServices.map(
         (item: { productID: number; quantity: number }) => ({
           ...item,
@@ -195,6 +200,8 @@ async function listen(app: express.Express): Promise<[Server, string]> {
   const { port } = server.address() as AddressInfo;
   return [server, `http://127.0.0.1:${port}`];
 }
+
+const SENT_CARD = { cardNumber: '4242424242424242', expiryDate: '12/99' };
 
 const VALID_FORM = {
   firstName: 'John',
@@ -678,6 +685,7 @@ describe('checkout', () => {
       expect(response.status).toBe(303);
       expect(orderRequests[0]?.body).toEqual({
         customerID: 3,
+        payment: SENT_CARD,
         discountCode: 'FRIENDSHIP12',
         orderServices: selectedItems,
       });
@@ -721,6 +729,7 @@ describe('checkout', () => {
       expect(response.status).toBe(303);
       expect(orderRequests[0]?.body).toEqual({
         customerID: 3,
+        payment: SENT_CARD,
         orderServices: [{ productID: 12, quantity: 5 }],
       });
     });
@@ -749,7 +758,11 @@ describe('checkout', () => {
       expect(orderRequests).toEqual([
         {
           authorization: 'Bearer customer-3',
-          body: { customerID: 3, orderServices: selectedItems },
+          body: {
+            customerID: 3,
+            payment: SENT_CARD,
+            orderServices: selectedItems,
+          },
         },
       ]);
       const confirmation = await fetch(
@@ -778,18 +791,36 @@ describe('checkout', () => {
       expect(response.status).toBe(303);
       expect(orderRequests[0]?.body).toEqual({
         customerID: 3,
+        payment: SENT_CARD,
         address: '14 Gift Lane',
         postcode: 'BT9 5AB',
         orderServices: selectedItems,
       });
     });
 
-    it('never sends card details to the backend', async () => {
-      await post(VALID_FORM);
+    it('sends the card number and expiry for encrypted storage but never the CVV', async () => {
+      await post({ ...VALID_FORM, cvv: '987' });
 
+      expect(
+        (orderRequests[0]?.body as { payment?: unknown } | undefined)?.payment,
+      ).toEqual(SENT_CARD);
       const sent = JSON.stringify(orderRequests);
-      expect(sent).not.toContain('4242');
+      expect(sent).not.toContain('987');
       expect(sent).not.toContain('cvv');
+    });
+
+    it('shows only the last 4 card digits on the confirmation page', async () => {
+      const response = await post(VALID_FORM);
+      const html = await (
+        await fetch(`${baseUrl}${response.headers.get('location')}`, {
+          headers: { cookie: cookie(3) },
+        })
+      ).text();
+
+      expect(html).toContain('PAY-0123456789ABCDEF');
+      expect(html).toContain('************4242');
+      expect(html).not.toContain('4242424242424242');
+      expect(html).not.toContain('4242 4242');
     });
 
     it('shows field errors, keeps safe values and does not create an order', async () => {

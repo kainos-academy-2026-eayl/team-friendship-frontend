@@ -16,6 +16,13 @@ export interface OrderService {
   product: OrderProduct;
 }
 
+// Only the last four card digits are ever returned by the backend.
+export interface OrderPayment {
+  paymentReference: string;
+  status: string;
+  cardLast4: string;
+}
+
 export interface Order {
   orderID: number;
   customerID: number;
@@ -26,6 +33,8 @@ export interface Order {
   discountCode: string | null;
   discountAmount: number;
   orderServices: OrderService[];
+  // Null for orders placed before payment records were introduced.
+  payment: OrderPayment | null;
 }
 
 export interface OrderItem {
@@ -38,9 +47,16 @@ export interface DeliveryAddress {
   postcode: string;
 }
 
+// The CVV is deliberately excluded: it is only checked by the form and never sent or stored.
+export interface CardDetails {
+  cardNumber: string;
+  expiryDate: string;
+}
+
 // Omitting address/postcode makes the backend use the customer's saved home address.
 export interface CreateOrderRequest extends Partial<DeliveryAddress> {
   customerID: number;
+  payment: CardDetails;
   discountCode?: string;
   orderServices: OrderItem[];
 }

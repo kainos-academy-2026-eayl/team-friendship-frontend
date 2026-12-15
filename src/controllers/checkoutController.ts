@@ -231,7 +231,14 @@ router.post('/', async (req: Request, res: Response) => {
     return;
   }
 
-  const { deliveryOption, address, postcode, discountCode } = parsed.data;
+  const {
+    deliveryOption,
+    address,
+    postcode,
+    discountCode,
+    cardNumber,
+    expiryDate,
+  } = parsed.data;
   const basket = await getBasket(res.locals.accessToken, customerID);
   if (!basket.ok || basket.basket.length === 0) {
     await renderCheckout(req, res, basket.ok ? 400 : 502, {
@@ -265,6 +272,7 @@ router.post('/', async (req: Request, res: Response) => {
     res.locals.accessToken,
     customerID,
     orderItems(basket.basket),
+    { cardNumber, expiryDate },
     {
       ...(deliveryOption === 'other' && address && postcode
         ? { deliveryAddress: { address, postcode } }
