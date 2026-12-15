@@ -27,10 +27,15 @@ export async function register(
       };
     }
 
-    return { ok: false, message: body.message ?? 'Registration failed.' };
+    return {
+      ok: false,
+      status: response.status,
+      message: body.message ?? 'Registration failed.',
+    };
   } catch {
     return {
       ok: false,
+      status: 503,
       message: 'Unable to reach the server. Please try again.',
     };
   }

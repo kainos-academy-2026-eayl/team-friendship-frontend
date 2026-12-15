@@ -293,6 +293,46 @@ describe('HTTP application', () => {
     expect(await response.text()).toContain('Passwords do not match.');
   });
 
+  it('renders the backend registration failure with its status', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json(
+          { message: 'Registration unavailable.' },
+          { status: 429 },
+        ),
+      ),
+    );
+    const response = await nativeFetch(`${baseUrl}/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        password: 'Valid123!',
+        confirmPassword: 'Valid123!',
+      }),
+    });
+
+    expect(response.status).toBe(429);
+    expect(await response.text()).toContain('Registration unavailable.');
+  });
+
+  it('renders a service-unavailable error when registration cannot reach the backend', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    const response = await nativeFetch(`${baseUrl}/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        password: 'Valid123!',
+        confirmPassword: 'Valid123!',
+      }),
+    });
+
+    expect(response.status).toBe(503);
+    expect(await response.text()).toContain(
+      'Unable to reach the server. Please try again.',
+    );
+  });
+
   it('serves the forgot-password page and form', async () => {
     const pageResponse = await fetch(`${baseUrl}/forgot_password`);
     const pageBody = await pageResponse.text();

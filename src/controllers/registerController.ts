@@ -39,7 +39,7 @@ export function createRegisterController(azureIngress: boolean): Router {
     );
 
     if (!result.ok) {
-      res.render('register/register', {
+      res.status(result.status).render('register/register', {
         page: registerPage,
         error: result.message,
       });
