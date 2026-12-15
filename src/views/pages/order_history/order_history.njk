@@ -39,7 +39,7 @@
     <p>Payment reference: {{ order.paymentReference }}</p>
     {% endif %}
     {% if order.maskedCardNumber %}
-    <p>Card: <span aria-label="Card ending {{ order.cardLast4 }}">{{ order.maskedCardNumber }}</span></p>
+    <p>Card: <span role="img" aria-label="Card ending {{ order.cardLast4 }}">{{ order.maskedCardNumber }}</span></p>
     {% endif %}
 
     <ul>
