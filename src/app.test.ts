@@ -12,7 +12,7 @@ import {
   it,
 } from 'vitest';
 import { createApp } from './app';
-import { checkoutProducts, csrfHeaders } from './testFixtures';
+import { checkoutProducts, csrfHeaders, resetLinkCookie } from './testFixtures';
 
 const LOGGED_IN = 'access_token=test-access-token';
 
@@ -282,20 +282,23 @@ describe('HTTP application', () => {
   });
 
   it('only shows the reset password field whose eye was clicked', async () => {
-    const response = await postForm('/reset_password/toggle-password', [
-      ['email', 'person@example.com'],
-      ['token', 'reset-token'],
-      ['newPassword', 'Strong123!Ab'],
-      ['confirmPassword', 'Strong123?Ab'],
-      ['togglePassword', 'confirmPassword'],
-    ]);
+    const response = await postForm(
+      '/reset_password/toggle-password',
+      [
+        ['newPassword', 'Strong123!Ab'],
+        ['confirmPassword', 'Strong123?Ab'],
+        ['togglePassword', 'confirmPassword'],
+      ],
+      resetLinkCookie(),
+    );
     const body = await response.text();
 
     expect(response.status).toBe(200);
     expect(body).toContain('name="newPassword" type="password"');
     expect(body).toContain('name="confirmPassword" type="text"');
     expect(body).toContain('value="Strong123?Ab"');
-    expect(body).toContain('type="hidden" name="token" value="reset-token"');
+    expect(body).toContain('value="person@example.com" readonly');
+    expect(body).not.toContain('reset-token');
     expect(body).not.toContain('aria-invalid="true"');
   });
 
@@ -529,15 +532,57 @@ describe('HTTP application', () => {
     );
   });
 
-  it('renders the reset page without login with a locked email and masked passwords', async () => {
+  it('moves the emailed reset credentials out of the URL into an HttpOnly cookie', async () => {
     const response = await fetch(
       `${baseUrl}/reset_password?email=person%2Breset%40example.com&token=reset-token`,
+      { redirect: 'manual' },
     );
+
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/reset_password');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('referrer-policy')).toBe('origin');
+    const cookie = response.headers
+      .getSetCookie()
+      .find((header) => header.startsWith('__Host-reset-link='));
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('Secure');
+    expect(cookie).toContain('SameSite=Lax');
+    expect(cookie).toContain('Path=/');
+    expect(cookie).toContain('Max-Age=900');
+    expect(cookie?.split(';')[0]).toBe(
+      resetLinkCookie('person+reset@example.com', 'reset-token'),
+    );
+  });
+
+  it('clears any saved link when an incomplete reset link is opened', async () => {
+    const response = await fetch(
+      `${baseUrl}/reset_password?email=person%40example.com`,
+      { redirect: 'manual', headers: { cookie: resetLinkCookie() } },
+    );
+
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/reset_password');
+    expect(response.headers.getSetCookie().join(';')).toContain(
+      '__Host-reset-link=;',
+    );
+  });
+
+  it('renders the reset page from the saved link with a locked email and no token in the HTML', async () => {
+    const response = await fetch(`${baseUrl}/reset_password`, {
+      headers: {
+        cookie: resetLinkCookie('person+reset@example.com', 'reset-token'),
+      },
+    });
     const body = await response.text();
 
     expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('referrer-policy')).toBe('origin');
     expect(body).toContain('value="person+reset@example.com" readonly');
-    expect(body).toContain('type="hidden" name="token" value="reset-token"');
+    expect(body).not.toContain('reset-token');
+    expect(body).not.toContain('name="token"');
+    expect(body).not.toContain('<script src="/scripts/reset-password-link.js"');
     expect(body).toContain('method="post" action="/reset_password"');
     expect(body).toContain('name="newPassword" type="password"');
     expect(body).toContain('name="confirmPassword" type="password"');
@@ -549,23 +594,32 @@ describe('HTTP application', () => {
     expect(body).toContain('<script src="/scripts/theme.js"></script>');
   });
 
+  it.each([
+    ['no saved link', ''],
+    ['a malformed saved link', '__Host-reset-link=not-valid'],
+  ])('asks for a new reset link when there is %s', async (_name, cookie) => {
+    const response = await fetch(`${baseUrl}/reset_password`, {
+      headers: { cookie },
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain(
+      'This reset link is invalid or has expired. Request a new one.',
+    );
+  });
+
   const postResetPassword = (
     newPassword: string,
     confirmPassword: string,
-    token = 'reset-token',
+    cookie = resetLinkCookie(),
   ) =>
     nativeFetch(`${baseUrl}/reset_password`, {
       method: 'POST',
       headers: {
         'content-type': 'application/x-www-form-urlencoded',
-        ...csrfHeaders(),
+        ...csrfHeaders(cookie),
       },
-      body: new URLSearchParams({
-        email: 'person@example.com',
-        token,
-        newPassword,
-        confirmPassword,
-      }),
+      body: new URLSearchParams({ newPassword, confirmPassword }),
     });
 
   it.each([
@@ -608,10 +662,25 @@ describe('HTTP application', () => {
       },
     );
 
-    const response = await postResetPassword('Strong123!Ab', 'Strong123!Ab');
+    const response = await nativeFetch(`${baseUrl}/reset_password`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...csrfHeaders(resetLinkCookie()),
+      },
+      body: new URLSearchParams({
+        email: 'attacker@example.com',
+        token: 'forged-token',
+        newPassword: 'Strong123!Ab',
+        confirmPassword: 'Strong123!Ab',
+      }),
+    });
     const body = await response.text();
 
     expect(response.status).toBe(200);
+    expect(response.headers.getSetCookie().join(';')).toContain(
+      '__Host-reset-link=;',
+    );
     expect(body).not.toContain('aria-invalid="true"');
     expect(body).toContain('Password reset successfully.');
     expect(backendRequest?.url).toBe('http://localhost:3000/reset-password');
@@ -621,6 +690,23 @@ describe('HTTP application', () => {
       token: 'reset-token',
       password: 'Strong123!Ab',
     });
+  });
+
+  it('does not contact the backend when there is no saved reset link', async () => {
+    const backend = vi.fn();
+    vi.stubGlobal('fetch', backend);
+
+    const response = await postResetPassword(
+      'Strong123!Ab',
+      'Strong123!Ab',
+      '',
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain(
+      'This reset link is invalid or has expired.',
+    );
+    expect(backend).not.toHaveBeenCalled();
   });
 
   it('shows backend reset errors instead of reporting success', async () => {
@@ -679,9 +765,11 @@ describe('HTTP application', () => {
   });
 
   it('escapes the reset email supplied in the link', async () => {
-    const response = await fetch(
-      `${baseUrl}/reset_password?${new URLSearchParams({ email: '"><script>alert(1)</script>' })}`,
-    );
+    const response = await fetch(`${baseUrl}/reset_password`, {
+      headers: {
+        cookie: resetLinkCookie('"><script>alert(1)</script>', 'reset-token'),
+      },
+    });
     expect(response.status).toBe(200);
     expect(await response.text()).not.toContain(
       'value=""><script>alert(1)</script>',

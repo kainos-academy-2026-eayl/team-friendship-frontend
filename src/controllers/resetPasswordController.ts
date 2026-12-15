@@ -2,6 +2,12 @@ import { type Request, type Response, Router } from 'express';
 import { IpAttemptLimiter } from '../services/ipAttemptLimiter';
 import { getPasswordState } from '../services/passwordVisibilityService';
 import {
+  clearResetLink,
+  linkFromQuery,
+  readResetLink,
+  saveResetLink,
+} from '../services/resetLinkService';
+import {
   getResetPasswordPage,
   hasResetPasswordErrors,
   resetPasswordFieldNames,
@@ -13,17 +19,37 @@ const apiUrl = process.env.BACKEND_URL ?? 'http://localhost:3000';
 
 const asString = (value: unknown) => (typeof value === 'string' ? value : '');
 
+const INVALID_LINK_MESSAGE =
+  'This reset link is invalid or has expired. Request a new one.';
+
 export function createResetPasswordController(azureIngress: boolean): Router {
   const router = Router();
   const limiter = new IpAttemptLimiter(5, 60_000);
 
+  router.use((_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    res.set('Referrer-Policy', 'origin');
+    next();
+  });
+
   router.get('/', (req: Request, res: Response) => {
-    const email = asString(req.query.email);
-    const token = asString(req.query.token);
-    res.render(
-      'forget_password/reset_password',
-      getResetPasswordPage(email, token),
-    );
+    // Move the emailed credentials out of the URL so they don't stay in history or logs.
+    if ('email' in req.query || 'token' in req.query) {
+      const link = linkFromQuery(req.query);
+      if (link) {
+        saveResetLink(res, link);
+      } else {
+        clearResetLink(res);
+      }
+      res.redirect(303, '/reset_password');
+      return;
+    }
+
+    const link = readResetLink(req);
+    res.render('forget_password/reset_password', {
+      ...getResetPasswordPage(link?.email ?? ''),
+      ...(link ? {} : { message: INVALID_LINK_MESSAGE }),
+    });
   });
 
   router.post('/toggle-password', (req: Request, res: Response) => {
@@ -34,15 +60,9 @@ export function createResetPasswordController(azureIngress: boolean): Router {
       resetPasswordFieldNames,
     );
 
-    res.set('Cache-Control', 'no-store');
     res.render(
       'forget_password/reset_password',
-      getResetPasswordPage(
-        asString(body.email),
-        asString(body.token),
-        {},
-        passwordState,
-      ),
+      getResetPasswordPage(readResetLink(req)?.email ?? '', {}, passwordState),
     );
   });
 
@@ -52,8 +72,9 @@ export function createResetPasswordController(azureIngress: boolean): Router {
     }
 
     const body = req.body && typeof req.body === 'object' ? req.body : {};
-    const email = asString(body.email);
-    const token = asString(body.token);
+    // The account comes only from the emailed link, never from editable form fields.
+    const link = readResetLink(req);
+    const email = link?.email ?? '';
     const newPassword = asString(body.newPassword);
     const errors = validateResetPassword(
       newPassword,
@@ -65,16 +86,15 @@ export function createResetPasswordController(azureIngress: boolean): Router {
         .status(400)
         .render(
           'forget_password/reset_password',
-          getResetPasswordPage(email, token, errors),
+          getResetPasswordPage(email, errors),
         );
       return;
     }
 
-    if (!token) {
+    if (!link) {
       res.status(400).render('forget_password/reset_password', {
         ...getResetPasswordPage(email),
-        message:
-          'This reset link is invalid or has expired. Request a new one.',
+        message: INVALID_LINK_MESSAGE,
       });
       return;
     }
@@ -83,13 +103,17 @@ export function createResetPasswordController(azureIngress: boolean): Router {
       const response = await fetch(`${apiUrl}/reset-password`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email, token, password: newPassword }),
+        body: JSON.stringify({
+          email: link.email,
+          token: link.token,
+          password: newPassword,
+        }),
       });
       const result = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         res.status(response.status).render('forget_password/reset_password', {
-          ...getResetPasswordPage(email, token),
+          ...getResetPasswordPage(email),
           message:
             (typeof result.error === 'string' && result.error) ||
             (typeof result.message === 'string' && result.message) ||
@@ -98,6 +122,8 @@ export function createResetPasswordController(azureIngress: boolean): Router {
         return;
       }
 
+      // Reset tokens are single-use, so forget it once the backend accepts it.
+      clearResetLink(res);
       res.render('forget_password/reset_password', {
         ...getResetPasswordPage(email),
         message:
@@ -106,7 +132,7 @@ export function createResetPasswordController(azureIngress: boolean): Router {
     } catch (error) {
       console.error('Failed to send the password reset request.', error);
       res.status(502).render('forget_password/reset_password', {
-        ...getResetPasswordPage(email, token),
+        ...getResetPasswordPage(email),
         message:
           'Unable to reach the password reset service. Please try again.',
       });
