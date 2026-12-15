@@ -541,7 +541,7 @@ describe('HTTP application', () => {
     expect(response.status).toBe(303);
     expect(response.headers.get('location')).toBe('/reset_password');
     expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(response.headers.get('referrer-policy')).toBe('origin');
     const cookie = response.headers
       .getSetCookie()
       .find((header) => header.startsWith('__Host-reset-link='));
@@ -578,7 +578,7 @@ describe('HTTP application', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(response.headers.get('referrer-policy')).toBe('origin');
     expect(body).toContain('value="person+reset@example.com" readonly');
     expect(body).not.toContain('reset-token');
     expect(body).not.toContain('name="token"');

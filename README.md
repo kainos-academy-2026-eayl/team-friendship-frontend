@@ -205,7 +205,7 @@ and immediately redirects (303) to `/reset_password` without query parameters.
 This keeps the token out of the address bar, browser history and referrers, and
 it is never rendered into the page HTML. Incomplete links clear any saved link.
 The reset page responds with `Cache-Control: no-store` and
-`Referrer-Policy: no-referrer`. The email is displayed read-only from the saved
+`Referrer-Policy: origin`. The email is displayed read-only from the saved
 link; without a valid saved link the page asks the user to request a new one.
 Each password field has its own Show/Hide control.
 The page is rendered server-side by [resetPasswordController.ts](src/controllers/resetPasswordController.ts)

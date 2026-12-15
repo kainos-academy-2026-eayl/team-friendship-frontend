@@ -28,7 +28,7 @@ export function createResetPasswordController(azureIngress: boolean): Router {
 
   router.use((_req, res, next) => {
     res.set('Cache-Control', 'no-store');
-    res.set('Referrer-Policy', 'no-referrer');
+    res.set('Referrer-Policy', 'origin');
     next();
   });
 
