@@ -155,18 +155,16 @@ describe('HTTP application', () => {
     expect(body).toContain('id="view-all-products"');
   });
 
-  it('provides browser-side eye controls for both registration passwords', async () => {
+  it('provides server-side eye controls for both registration passwords', async () => {
     const response = await fetch(`${baseUrl}/register`);
     const html = await response.text();
-    expect(html.match(/data-password-toggle/g)).toHaveLength(2);
     expect(html).toContain('aria-controls="password"');
     expect(html).toContain('aria-controls="confirm-password"');
-    expect(html).toContain('type="button" class="password-toggle"');
-    expect(html).toContain('src="/scripts/password-toggle.js" defer');
-    expect(html).not.toContain('name="togglePassword"');
-    expect((await fetch(`${baseUrl}/scripts/password-toggle.js`)).status).toBe(
-      200,
-    );
+    expect(
+      html.match(/formaction="\/register\/toggle-password"/g),
+    ).toHaveLength(2);
+    expect(html).not.toContain('/scripts/password-toggle.js');
+    expect(html).not.toContain('/scripts/password-validation.js');
   });
 
   it('serves the login page', async () => {
@@ -209,6 +207,38 @@ describe('HTTP application', () => {
       },
       body: new URLSearchParams(fields),
     });
+
+  it('toggles registration passwords independently while preserving the form', async () => {
+    const response = await postForm('/register/toggle-password', [
+      ['customerForename', 'Ada'],
+      ['password', 'Strong123!Ab'],
+      ['confirmPassword', 'Strong123!Ab'],
+      ['togglePassword', 'password'],
+    ]);
+    const body = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(body).toContain('name="password" type="text"');
+    expect(body).toContain('name="confirmPassword" type="password"');
+    expect(body).toContain('value="Ada"');
+    expect(body.match(/value="Strong123!Ab"/g)).toHaveLength(2);
+    expect(body).toContain('name="visiblePasswords" value="password"');
+
+    const secondResponse = await postForm('/register/toggle-password', [
+      ['password', 'Strong123!Ab'],
+      ['confirmPassword', 'Strong123!Ab'],
+      ['visiblePasswords', 'password'],
+      ['togglePassword', 'confirmPassword'],
+    ]);
+    const secondBody = await secondResponse.text();
+    expect(secondBody).toContain('name="password" type="text"');
+    expect(secondBody).toContain('name="confirmPassword" type="text"');
+    expect(secondBody).toContain('name="visiblePasswords" value="password"');
+    expect(secondBody).toContain(
+      'name="visiblePasswords" value="confirmPassword"',
+    );
+  });
 
   it('shows the login password when the eye is clicked', async () => {
     const response = await postForm('/login/toggle-password', [
@@ -255,8 +285,8 @@ describe('HTTP application', () => {
     const response = await postForm('/reset_password/toggle-password', [
       ['email', 'person@example.com'],
       ['token', 'reset-token'],
-      ['newPassword', 'Valid123!'],
-      ['confirmPassword', 'Valid123?'],
+      ['newPassword', 'Strong123!Ab'],
+      ['confirmPassword', 'Strong123?Ab'],
       ['togglePassword', 'confirmPassword'],
     ]);
     const body = await response.text();
@@ -264,7 +294,7 @@ describe('HTTP application', () => {
     expect(response.status).toBe(200);
     expect(body).toContain('name="newPassword" type="password"');
     expect(body).toContain('name="confirmPassword" type="text"');
-    expect(body).toContain('value="Valid123?"');
+    expect(body).toContain('value="Strong123?Ab"');
     expect(body).toContain('type="hidden" name="token" value="reset-token"');
     expect(body).not.toContain('aria-invalid="true"');
   });
@@ -293,7 +323,100 @@ describe('HTTP application', () => {
     });
 
     expect(response.status).toBe(400);
-    expect(await response.text()).toContain('Passwords do not match.');
+    const body = await response.text();
+    expect(body).toContain('Passwords do not match.');
+    expect(body).toContain('aria-describedby="confirm-password-error"');
+    expect(body.match(/Passwords do not match\./g)).toHaveLength(1);
+  });
+
+  it('preserves non-password fields when server-side validation fails', async () => {
+    const response = await fetch(`${baseUrl}/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        customerForename: 'Ada "Example"',
+        customerEmail: 'ada@example.com',
+        password: 'weakpassword!',
+        confirmPassword: 'weakpassword!',
+      }),
+    });
+    const body = await response.text();
+
+    expect(response.status).toBe(400);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(body).toContain('value="Ada &quot;Example&quot;"');
+    expect(body).toContain('value="ada@example.com"');
+    expect(body).not.toContain('value="weakpassword!"');
+    expect(
+      body.match(/Password must contain at least one uppercase letter\./g),
+    ).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      'notsecure',
+      'Password must be at least 12 characters long.',
+      'Password must contain at least one uppercase letter.',
+    ],
+    [
+      'weakpassword!',
+      'Password must contain at least one uppercase letter.',
+      'Password must contain at least one number.',
+    ],
+    [
+      'WEAKPASSWORD123',
+      'Password must contain at least one lowercase letter.',
+      'Password must contain at least one special character.',
+    ],
+  ])(
+    'rejects weak registration password %s',
+    async (password, firstMessage, secondMessage) => {
+      const response = await fetch(`${baseUrl}/register`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          password,
+          confirmPassword: password,
+        }),
+      });
+      const body = await response.text();
+
+      expect(response.status).toBe(400);
+      expect(body).toContain(firstMessage);
+      expect(body).toContain(secondMessage);
+      expect(body).not.toContain(`value="${password}"`);
+    },
+  );
+
+  it('accepts a strong matching registration password through the backend', async () => {
+    let backendBody: unknown;
+    vi.stubGlobal(
+      'fetch',
+      async (input: string | URL | Request, init?: RequestInit) => {
+        if (String(input) === `${process.env.BACKEND_URL}/register`) {
+          backendBody = JSON.parse(String(init?.body));
+          return Response.json({ message: 'Account created successfully.' });
+        }
+        return nativeFetch(input, init);
+      },
+    );
+
+    const response = await fetch(`${baseUrl}/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        password: 'Strong123!Ab',
+        confirmPassword: 'Strong123!Ab',
+        visiblePasswords: 'password',
+      }),
+      redirect: 'manual',
+    });
+
+    expect(response.status).toBe(302);
+    expect(backendBody).toEqual({
+      password: 'Strong123!Ab',
+      confirmPassword: 'Strong123!Ab',
+    });
   });
 
   it('renders the backend registration failure with its status', async () => {
@@ -310,8 +433,8 @@ describe('HTTP application', () => {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
-        password: 'Valid123!',
-        confirmPassword: 'Valid123!',
+        password: 'Strong123!Ab',
+        confirmPassword: 'Strong123!Ab',
       }),
     });
 
@@ -325,8 +448,8 @@ describe('HTTP application', () => {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
-        password: 'Valid123!',
-        confirmPassword: 'Valid123!',
+        password: 'Strong123!Ab',
+        confirmPassword: 'Strong123!Ab',
       }),
     });
 
@@ -342,8 +465,8 @@ describe('HTTP application', () => {
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         customerEmail: 'taken@example.com',
-        password: 'Valid123?',
-        confirmPassword: 'Valid123?',
+        password: 'Strong123!Ab',
+        confirmPassword: 'Strong123!Ab',
       }),
     });
 
@@ -362,8 +485,8 @@ describe('HTTP application', () => {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
-        password: 'Valid123!',
-        confirmPassword: 'Valid123!',
+        password: 'Strong123!Ab',
+        confirmPassword: 'Strong123!Ab',
       }),
     });
 
@@ -397,6 +520,7 @@ describe('HTTP application', () => {
     expect(body).toContain('name="togglePassword" value="newPassword"');
     expect(body).toContain('name="togglePassword" value="confirmPassword"');
     expect(body).toContain('formaction="/reset_password/toggle-password"');
+    expect(body).not.toContain('/scripts/password-validation.js');
     expect(body).not.toContain('aria-invalid="true"');
     expect(body).toContain('<script src="/scripts/theme.js"></script>');
   });
@@ -420,7 +544,9 @@ describe('HTTP application', () => {
     });
 
   it.each([
-    ['short1!', 'Password must be at least 8 characters long.'],
+    ['short1!', 'Password must be at least 12 characters long.'],
+    ['nouppercase123!', 'Password must contain at least one uppercase letter.'],
+    ['NOLOWERCASE123!', 'Password must contain at least one lowercase letter.'],
     ['NoNumbers!', 'Password must contain at least one number.'],
     ['NoSpecial123', 'Password must contain at least one special character.'],
   ])('rejects the reset password %s', async (password, message) => {
@@ -435,7 +561,7 @@ describe('HTTP application', () => {
   });
 
   it('rejects reset passwords that do not match', async () => {
-    const response = await postResetPassword('Valid123!', 'Different123!');
+    const response = await postResetPassword('Strong123!Ab', 'Different123!');
     const body = await response.text();
 
     expect(response.status).toBe(400);
@@ -457,7 +583,7 @@ describe('HTTP application', () => {
       },
     );
 
-    const response = await postResetPassword('Valid123!', 'Valid123!');
+    const response = await postResetPassword('Strong123!Ab', 'Strong123!Ab');
     const body = await response.text();
 
     expect(response.status).toBe(200);
@@ -468,7 +594,7 @@ describe('HTTP application', () => {
     expect(JSON.parse(String(backendRequest?.init?.body))).toEqual({
       email: 'person@example.com',
       token: 'reset-token',
-      password: 'Valid123!',
+      password: 'Strong123!Ab',
     });
   });
 
@@ -486,7 +612,7 @@ describe('HTTP application', () => {
       },
     );
 
-    const response = await postResetPassword('Valid123!', 'Valid123!');
+    const response = await postResetPassword('Strong123!Ab', 'Strong123!Ab');
     const body = await response.text();
 
     expect(response.status).toBe(400);

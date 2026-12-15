@@ -11,7 +11,7 @@ const routes = [
     path: '/register',
     limit: 5,
     status: 302,
-    body: { password: 'Valid123!', confirmPassword: 'Valid123!' },
+    body: { password: 'Strong123!Ab', confirmPassword: 'Strong123!Ab' },
     emailField: 'customerEmail',
   },
   {
@@ -27,8 +27,8 @@ const routes = [
     status: 200,
     body: {
       token: 'reset-token',
-      newPassword: 'Valid123!',
-      confirmPassword: 'Valid123!',
+      newPassword: 'Strong123!Ab',
+      confirmPassword: 'Strong123!Ab',
     },
     emailField: 'email',
   },
@@ -91,6 +91,49 @@ test.each(routes)(
     expect(backendFetch).toHaveBeenCalledTimes(limit + 1);
   },
 );
+
+test('invalid registration attempts count towards the limit without blocking password visibility', async () => {
+  vi.stubEnv('CONTAINER_APP_NAME', 'frontend');
+  const backendFetch = vi.fn();
+  vi.stubGlobal('fetch', backendFetch);
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const server = createApp().listen(0, '127.0.0.1');
+  onTestFinished(async () => {
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+    warning.mockRestore();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+  const post = (path: string) =>
+    nativeFetch(`http://127.0.0.1:${port}${path}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        'x-forwarded-for': '192.0.2.1',
+      },
+      body: new URLSearchParams({
+        password: 'weak',
+        confirmPassword: 'weak',
+        togglePassword: 'password',
+      }),
+    });
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    expect((await post('/register')).status).toBe(400);
+  }
+  const blocked = await post('/register');
+  expect(blocked.status).toBe(429);
+  expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0);
+  expect(backendFetch).not.toHaveBeenCalled();
+
+  const toggle = await post('/register/toggle-password');
+  expect(toggle.status).toBe(200);
+  expect(await toggle.text()).toContain('name="password" type="text"');
+});
 
 test('Azure mode rejects missing or invalid ingress addresses', async () => {
   vi.stubEnv('CONTAINER_APP_NAME', 'frontend');
