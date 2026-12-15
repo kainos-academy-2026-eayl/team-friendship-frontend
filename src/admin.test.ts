@@ -41,6 +41,14 @@ describe('admin portal', () => {
   let dashboardStatus = 200;
   let reorderStatus = 200;
   let dashboardOverride: unknown;
+  let auditLogStatus = 200;
+  let auditLogOverride: unknown;
+  let auditLogStall: 'headers' | 'body' | undefined;
+  let auditLogConnectionClosed = false;
+  const auditLogRequests: {
+    limit: unknown;
+    authorization: string | undefined;
+  }[] = [];
   let stock = products.map((product) => ({ ...product }));
   const dashboardRequests: string[] = [];
   const reorders: {
@@ -92,6 +100,42 @@ describe('admin portal', () => {
         },
       );
     });
+    api.get('/admin/audit-log', (req, res) => {
+      auditLogRequests.push({
+        limit: req.query.limit,
+        authorization: req.get('authorization'),
+      });
+      if (auditLogStall) {
+        res.on('close', () => {
+          auditLogConnectionClosed = true;
+        });
+        if (auditLogStall === 'body') {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.write('{"entries":');
+        }
+        return;
+      }
+      res.status(auditLogStatus).json(
+        auditLogOverride ?? {
+          entries: [
+            {
+              id: 1,
+              occurredAt: '2026-12-13T09:00:00.000Z',
+              actorEmail: 'admin@friendshop.com',
+              action: 'Stock reordered',
+              description: 'Added 20 units to Sample product (stock 0 → 20)',
+            },
+            {
+              id: 2,
+              occurredAt: '2026-12-14T10:15:00.000Z',
+              actorEmail: 'admin@friendshop.com',
+              action: 'Stock reordered',
+              description: '<img src=x onerror=alert(1)>',
+            },
+          ],
+        },
+      );
+    });
     api.post('/admin/products/:id/reorder', (req, res) => {
       reorders.push({
         id: req.params.id,
@@ -122,6 +166,11 @@ describe('admin portal', () => {
     dashboardStatus = 200;
     reorderStatus = 200;
     dashboardOverride = undefined;
+    auditLogStatus = 200;
+    auditLogOverride = undefined;
+    auditLogStall = undefined;
+    auditLogConnectionClosed = false;
+    auditLogRequests.length = 0;
     dashboardRequests.length = 0;
     reorders.length = 0;
     stock = products.map((product) => ({ ...product }));
@@ -272,6 +321,77 @@ describe('admin portal', () => {
     expect(response.status).toBe(403);
     expect(await response.text()).not.toContain('WELCOME10');
   });
+
+  it('shows the latest admin changes newest first with escaped values', async () => {
+    const html = await (await get()).text();
+    expect(auditLogRequests).toEqual([
+      { limit: '20', authorization: 'Bearer admin-access' },
+    ]);
+    expect(html).toContain('Admin activity log');
+    expect(html).toContain('Latest 2 entries');
+    expect(html).toContain('datetime="2026-12-14T10:15:00.000Z"');
+    expect(html.indexOf('14 Dec 2026')).toBeLessThan(
+      html.indexOf('13 Dec 2026'),
+    );
+    expect(html).toContain('Added 20 units to Sample product (stock 0 → 20)');
+    expect(html).not.toContain('<img src=x');
+    expect(html).toContain('&lt;img src=x');
+  });
+
+  it('shows an empty admin activity log', async () => {
+    auditLogOverride = { entries: [] };
+    const html = await (await get()).text();
+    expect(html).toContain('No admin changes have been recorded yet.');
+  });
+
+  it('does not load the admin activity log for customers', async () => {
+    const response = await get('/admin', 'access_token=customer-access');
+    expect(response.status).toBe(403);
+    expect(auditLogRequests).toEqual([]);
+  });
+
+  it.each([
+    { status: 500, payload: undefined },
+    { status: 404, payload: undefined },
+    { status: 200, payload: { entries: [{ id: 1 }] } },
+  ])(
+    'keeps the dashboard working when the activity log fails %#',
+    async ({ status, payload }) => {
+      auditLogStatus = status;
+      auditLogOverride = payload;
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const response = await get();
+        const html = await response.text();
+        expect(response.status).toBe(200);
+        expect(html).toContain('Total revenue');
+        expect(html).toContain('Unable to load the admin activity log.');
+        expect(html).not.toContain('Latest');
+      } finally {
+        log.mockRestore();
+      }
+    },
+  );
+
+  it.each(['headers', 'body'] as const)(
+    'keeps the dashboard working and aborts when the activity log stalls at %s',
+    async (stage) => {
+      auditLogStall = stage;
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const response = await get();
+        const html = await response.text();
+        expect(response.status).toBe(200);
+        expect(html).toContain('1,234.50');
+        expect(html).toContain('0 units remaining');
+        expect(html).toContain('Unable to load the admin activity log.');
+        await vi.waitFor(() => expect(auditLogConnectionClosed).toBe(true));
+      } finally {
+        log.mockRestore();
+      }
+    },
+    10000,
+  );
 
   it('separates zero stock from quantities 1 through 4 and excludes 5', async () => {
     const html = await (await get()).text();

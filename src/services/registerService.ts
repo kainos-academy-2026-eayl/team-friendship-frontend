@@ -29,7 +29,8 @@ export async function register(
 
     return {
       ok: false,
-      status: response.status,
+      status:
+        response.status >= 400 && response.status < 500 ? response.status : 502,
       message: body.message ?? 'Registration failed.',
     };
   } catch {

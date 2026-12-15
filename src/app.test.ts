@@ -31,6 +31,9 @@ function createFakeBackend() {
   backend.get('/basket/:customerId', (_req, res) => {
     res.json({ basket: [] });
   });
+  backend.post('/register', (_req, res) => {
+    res.status(400).json({ message: 'Invalid email or password.' });
+  });
   return backend;
 }
 
@@ -331,6 +334,41 @@ describe('HTTP application', () => {
     expect(await response.text()).toContain(
       'Unable to reach the server. Please try again.',
     );
+  });
+
+  it('returns the backend status and generic message when registration fails', async () => {
+    const response = await fetch(`${baseUrl}/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        customerEmail: 'taken@example.com',
+        password: 'Valid123?',
+        confirmPassword: 'Valid123?',
+      }),
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain('Invalid email or password.');
+  });
+
+  it('returns a bad gateway status for a backend registration server error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({ message: 'Registration failed.' }, { status: 500 }),
+      ),
+    );
+    const response = await nativeFetch(`${baseUrl}/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        password: 'Valid123!',
+        confirmPassword: 'Valid123!',
+      }),
+    });
+
+    expect(response.status).toBe(502);
+    expect(await response.text()).toContain('Registration failed.');
   });
 
   it('serves the forgot-password page and form', async () => {
