@@ -58,6 +58,10 @@ function createFakeBackend() {
             product: { productName: 'Marbles <script>alert(1)</script>' },
           },
         ],
+        payment:
+          req.params.id === '2'
+            ? null
+            : { paymentReference: 'PAY-0123456789ABCDEF', cardLast4: '1234' },
       },
     });
   });
@@ -74,6 +78,8 @@ function createFakeBackend() {
           product: 'Bag of Marbles',
           quantity: 2,
           status: 'Delivered',
+          paymentReference: 'PAY-0123456789ABCDEF',
+          cardLast4: '1234',
         },
         {
           orderId: 1,
@@ -81,6 +87,8 @@ function createFakeBackend() {
           product: 'Pool Set',
           quantity: 1,
           status: 'Delivered',
+          paymentReference: 'PAY-0123456789ABCDEF',
+          cardLast4: '1234',
         },
         {
           orderId: 2,
@@ -88,6 +96,8 @@ function createFakeBackend() {
           product: 'Furby',
           quantity: 1,
           status: 'Pending',
+          paymentReference: null,
+          cardLast4: null,
         },
       ],
     });
@@ -147,6 +157,18 @@ describe('order history page', () => {
     expect(html).not.toContain('<script>alert(1)</script>');
     expect(html).toContain('href="/order_history"');
     expect(html).toContain('href="/product_browse"');
+    expect(html).toContain('PAY-0123456789ABCDEF');
+    expect(html).toContain('************1234');
+  });
+
+  it('shows a confirmation without payment details for orders placed before payments were recorded', async () => {
+    const response = await fetch(`${baseUrl}/order_confirmation/2`, {
+      headers: { cookie: LOGGED_IN },
+    });
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(html).not.toContain('Payment reference');
   });
 
   it('requires login to view confirmation', async () => {
@@ -224,6 +246,21 @@ describe('order history page', () => {
     expect(body).toContain('Bag of Marbles (Quantity: 2)');
     expect(body).toContain('Pool Set (Quantity: 1)');
     expect(body).toContain('Furby (Quantity: 1)');
+  });
+
+  it('shows each order’s payment reference with only the last 4 card digits', async () => {
+    const response = await fetch(`${baseUrl}/order_history`, {
+      headers: { cookie: LOGGED_IN },
+    });
+    const body = await response.text();
+
+    expect(body).toContain('************1234');
+    expect(body).toContain('aria-label="Card ending 1234"');
+    // Order 2 has no payment record, so only order 1 shows a reference.
+    expect(body.match(/Payment reference: PAY-0123456789ABCDEF/g)).toHaveLength(
+      1,
+    );
+    expect(body.match(/Payment reference:/g)).toHaveLength(1);
   });
 
   it('redirects to login without a session', async () => {

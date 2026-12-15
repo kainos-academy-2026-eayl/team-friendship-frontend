@@ -35,6 +35,12 @@
 
     <p>Date: {{ order.date }}</p>
     <p>Status: {{ order.status }}</p>
+    {% if order.paymentReference %}
+    <p>Payment reference: {{ order.paymentReference }}</p>
+    {% endif %}
+    {% if order.maskedCardNumber %}
+    <p>Card: <span aria-label="Card ending {{ order.cardLast4 }}">{{ order.maskedCardNumber }}</span></p>
+    {% endif %}
 
     <ul>
       {% for item in order.items %}

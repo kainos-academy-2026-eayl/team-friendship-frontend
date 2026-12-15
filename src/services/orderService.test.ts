@@ -8,6 +8,7 @@ import {
 
 const API = 'http://api.test';
 const TOKEN = 'access-token';
+const CARD = { cardNumber: '4242424242421234', expiryDate: '12/30' };
 
 const backendOrder = {
   orderID: 7,
@@ -34,6 +35,11 @@ const backendOrder = {
       },
     },
   ],
+  payment: {
+    paymentReference: 'PAY-0123456789ABCDEF',
+    status: 'succeeded',
+    cardLast4: '1234',
+  },
 };
 
 function mockFetch(body: unknown, status = 200) {
@@ -55,14 +61,19 @@ describe('createOrder', () => {
   it('POSTs the order with a bearer token and parses the response', async () => {
     const fetchMock = mockFetch({ order: backendOrder }, 201);
 
-    const result = await createOrder(API, TOKEN, 3, [
-      { productID: 1, quantity: 2 },
-    ]);
+    const result = await createOrder(
+      API,
+      TOKEN,
+      3,
+      [{ productID: 1, quantity: 2 }],
+      CARD,
+    );
 
     expect(fetchMock).toHaveBeenCalledWith(`${API}/orders`, {
       method: 'POST',
       body: JSON.stringify({
         customerID: 3,
+        payment: CARD,
         orderServices: [{ productID: 1, quantity: 2 }],
       }),
       headers: {
@@ -83,13 +94,14 @@ describe('createOrder', () => {
   it('sends an alternative delivery address when one is given', async () => {
     const fetchMock = mockFetch({ order: backendOrder }, 201);
 
-    await createOrder(API, TOKEN, 3, [{ productID: 1, quantity: 2 }], {
+    await createOrder(API, TOKEN, 3, [{ productID: 1, quantity: 2 }], CARD, {
       deliveryAddress: { address: '14 Gift Lane', postcode: 'BT9 5AB' },
     });
 
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
     expect(JSON.parse(init.body as string)).toEqual({
       customerID: 3,
+      payment: CARD,
       address: '14 Gift Lane',
       postcode: 'BT9 5AB',
       orderServices: [{ productID: 1, quantity: 2 }],
@@ -113,24 +125,68 @@ describe('createOrder', () => {
       TOKEN,
       3,
       [{ productID: 1, quantity: 2 }],
+      CARD,
       { discountCode: 'FRIENDSHIP12' },
     );
 
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
     expect(JSON.parse(init.body as string)).toEqual({
       customerID: 3,
+      payment: CARD,
       discountCode: 'FRIENDSHIP12',
       orderServices: [{ productID: 1, quantity: 2 }],
     });
     expect(result.ok && result.order.discountAmount).toBe(1.8);
   });
 
+  it('sends only the card number and expiry, never a CVV', async () => {
+    const fetchMock = mockFetch({ order: backendOrder }, 201);
+
+    await createOrder(API, TOKEN, 3, [{ productID: 1, quantity: 2 }], {
+      ...CARD,
+      cvv: '123',
+    } as typeof CARD);
+
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    const body = JSON.parse(init.body as string);
+    expect(body.payment).toEqual(CARD);
+    expect(JSON.stringify(body)).not.toContain('cvv');
+  });
+
+  it('rejects a response that exposes more than the last 4 card digits', async () => {
+    mockFetch(
+      {
+        order: {
+          ...backendOrder,
+          payment: { ...backendOrder.payment, cardLast4: '4242421234' },
+        },
+      },
+      201,
+    );
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const result = await createOrder(
+      API,
+      TOKEN,
+      3,
+      [{ productID: 1, quantity: 2 }],
+      CARD,
+    );
+
+    expect(result).toMatchObject({ ok: false, status: 502 });
+    log.mockRestore();
+  });
+
   it('surfaces backend error messages such as insufficient stock', async () => {
     mockFetch({ error: 'Not enough stock for product 1', productID: 1 }, 409);
 
-    const result = await createOrder(API, TOKEN, 3, [
-      { productID: 1, quantity: 99 },
-    ]);
+    const result = await createOrder(
+      API,
+      TOKEN,
+      3,
+      [{ productID: 1, quantity: 99 }],
+      CARD,
+    );
 
     expect(result).toEqual({
       ok: false,
@@ -142,9 +198,13 @@ describe('createOrder', () => {
   it('asks the user to log in when unauthenticated', async () => {
     mockFetch({ error: 'Authentication required' }, 401);
 
-    const result = await createOrder(API, TOKEN, 3, [
-      { productID: 1, quantity: 1 },
-    ]);
+    const result = await createOrder(
+      API,
+      TOKEN,
+      3,
+      [{ productID: 1, quantity: 1 }],
+      CARD,
+    );
 
     expect(result).toEqual({
       ok: false,
@@ -156,9 +216,13 @@ describe('createOrder', () => {
   it('reports when the backend is unreachable', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')));
 
-    const result = await createOrder(API, TOKEN, 3, [
-      { productID: 1, quantity: 1 },
-    ]);
+    const result = await createOrder(
+      API,
+      TOKEN,
+      3,
+      [{ productID: 1, quantity: 1 }],
+      CARD,
+    );
 
     expect(result).toMatchObject({ ok: false, status: 503 });
   });

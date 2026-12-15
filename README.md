@@ -59,6 +59,20 @@ Checkout redirects to `/order_confirmation/<orderID>` only after
 the backend successfully creates the order. Failed submissions stay on checkout
 and show an error. The confirmation GET never creates
 an order, so refreshing it cannot place another order.
+
+## Payment records
+
+Checkout sends the validated card number and expiry date with the order. The
+backend encrypts them before saving and records a unique payment reference
+(e.g. `PAY-1A2B3C4D5E6F7A8B`) for the order. The CVV is only checked by the
+form; it is never sent to the backend or stored. Card details are never echoed
+back into the checkout page.
+
+The order confirmation and order history pages show the payment reference and
+the card number masked to its last four digits (`************1234`, read by
+screen readers as "Card ending 1234"). The backend only ever returns the last
+four digits. Orders placed before payment records existed show no payment
+details.
 Registration and password reset use native browser validation for password
 length and strength, with server-side validation as a fallback. Password
 confirmation mismatches are reported after submission. The password visibility

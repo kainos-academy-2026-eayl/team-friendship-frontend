@@ -4,6 +4,9 @@ export interface OrderHistoryItem {
   product: string;
   quantity: number;
   status: string;
+  // Null for orders placed before payment records were introduced.
+  paymentReference: string | null;
+  cardLast4: string | null;
 }
 
 export interface GetOrderHistoryResult {
